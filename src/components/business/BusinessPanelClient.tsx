@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BellRing,
   Camera,
   Check,
   ClipboardList,
+  Copy,
   DollarSign,
   Edit3,
+  Link2,
   MapPin,
   MessageCircle,
   Minus,
@@ -137,6 +139,8 @@ function normalizeText(value: string): string {
     .trim();
 }
 
+const DEFAULT_PUBLIC_ORIGIN = "https://suscrito-omega.vercel.app";
+
 function buildClientWhatsappUrl(
   phone: string | null | undefined,
   text: string
@@ -148,6 +152,44 @@ function buildClientWhatsappUrl(
     ? digits
     : `58${digits.replace(/^0/, "")}`;
   return `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`;
+}
+
+function buildBusinessRegisterUrl(
+  origin: string,
+  client?: Pick<B2BClient, "business_name" | "phone">
+): string {
+  const base = `${origin.replace(/\/+$/, "")}/business/registro`;
+  if (!client) return base;
+
+  const params = new URLSearchParams();
+  const cleanName = client.business_name?.trim();
+  const cleanPhone = client.phone?.trim();
+  if (cleanName) params.set("name", cleanName);
+  if (cleanPhone) params.set("phone", cleanPhone);
+
+  const qs = params.toString();
+  return qs ? `${base}?${qs}` : base;
+}
+
+function buildInviteWhatsappUrl(
+  client: B2BClient,
+  registerUrl: string,
+  supplierName: string
+): string | null {
+  const msg = [
+    `Hola ${client.business_name}, te saluda ${supplierName}.`,
+    `Ya puedes hacer tus pedidos y ver tu estado de cuenta directo en Suscrito Business.`,
+    `Crea tu acceso en segundos aquí (tus datos ya están listos): ${registerUrl}`,
+  ].join("\n");
+  return buildClientWhatsappUrl(client.phone, msg);
+}
+
+function buildGeneralRegisterWhatsappUrl(
+  registerUrl: string,
+  supplierName: string
+): string {
+  const msg = `Hola, te saluda ${supplierName}. Registra tu comercio en Suscrito Business para ver nuestro catálogo y hacer tus pedidos directo: ${registerUrl}`;
+  return `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }
 
 export function BusinessPanelClient({
@@ -252,6 +294,48 @@ export function BusinessPanelClient({
   const [pinTarget, setPinTarget] = useState<B2BPinTarget | null>(null);
   const [navTarget, setNavTarget] = useState<B2BNavTarget | null>(null);
   const [gpsStartingId, setGpsStartingId] = useState<string | null>(null);
+
+  const [appOrigin, setAppOrigin] = useState(DEFAULT_PUBLIC_ORIGIN);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.origin) {
+      setAppOrigin(window.location.origin);
+    }
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  async function handleCopyRegisterLink(key: string, url: string) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedKey(key);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      // Ignore clipboard failures silently
+    }
+  }
+
+  const generalRegisterUrl = buildBusinessRegisterUrl(appOrigin);
+  const generalShareWaUrl = buildGeneralRegisterWhatsappUrl(
+    generalRegisterUrl,
+    supplier.name
+  );
 
   const remindersAlertCount = useMemo(() => {
     const active = orders.filter(
@@ -1053,21 +1137,54 @@ export function BusinessPanelClient({
       {/* TAB 2: COMERCIOS CLIENTES */}
       {activeTab === "comercios" && (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-secondary">
-              Registra tus comercios frecuentes aunque aún no tengan cuenta.
+              Registra tus comercios e invítalos a pedir desde la app.
             </p>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                setClientError(null);
-                setNewClientOpen(true);
-              }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Nuevo comercio
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  handleCopyRegisterLink("general", generalRegisterUrl)
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+              >
+                {copiedKey === "general" ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>Link copiado</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                    <span>Copiar link de registro</span>
+                  </>
+                )}
+              </button>
+
+              <a
+                href={generalShareWaUrl}
+                target="_blank"
+                rel="noreferrer"
+                title="Compartir link de registro por WhatsApp"
+                aria-label="Compartir link de registro por WhatsApp"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+              >
+                <MessageCircle className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+              </a>
+
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setClientError(null);
+                  setNewClientOpen(true);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Nuevo comercio
+              </Button>
+            </div>
           </div>
 
           {clients.length === 0 ? (
@@ -1079,34 +1196,47 @@ export function BusinessPanelClient({
             <div className="space-y-2.5">
               {clients.map((client) => {
                 const pending = clientBalances.get(client.id) ?? 0;
+                const hasAccount = Boolean(client.user_id);
+                const clientRegisterUrl = !hasAccount
+                  ? buildBusinessRegisterUrl(appOrigin, client)
+                  : null;
+                const inviteWaUrl = clientRegisterUrl
+                  ? buildInviteWhatsappUrl(
+                      client,
+                      clientRegisterUrl,
+                      supplier.name
+                    )
+                  : null;
+
                 return (
-                  <Card
-                    key={client.id}
-                    padding="sm"
-                    className="flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-bold text-ocean dark:text-slate-100">
-                          {client.business_name}
-                        </h3>
-                        {client.default_requires_iva && (
-                          <Badge variant="info">Pide IVA</Badge>
+                  <Card key={client.id} padding="sm" className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="text-sm font-bold text-ocean dark:text-slate-100">
+                            {client.business_name}
+                          </h3>
+                          {hasAccount ? (
+                            <Badge variant="success">Cuenta activa</Badge>
+                          ) : (
+                            <Badge variant="neutral">Sin cuenta</Badge>
+                          )}
+                          {client.default_requires_iva && (
+                            <Badge variant="info">Pide IVA</Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-secondary">
+                          {client.contact_name ? `${client.contact_name} · ` : ""}
+                          {client.phone ?? "Sin teléfono"}
+                        </p>
+                        {client.address && (
+                          <p className="truncate text-[11px] text-secondary">
+                            {stripGpsFromAddress(client.address)}
+                          </p>
                         )}
                       </div>
-                      <p className="text-xs text-secondary">
-                        {client.contact_name ? `${client.contact_name} · ` : ""}
-                        {client.phone ?? "Sin teléfono"}
-                      </p>
-                      {client.address && (
-                        <p className="truncate text-[11px] text-secondary">
-                          {stripGpsFromAddress(client.address)}
-                        </p>
-                      )}
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <div className="text-right">
+                      <div className="shrink-0 text-right">
                         <p className="text-[10px] text-secondary">Saldo pendiente</p>
                         <p
                           className={`price text-sm font-extrabold ${
@@ -1118,6 +1248,46 @@ export function BusinessPanelClient({
                           {formatUsd(pending)}
                         </p>
                       </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
+                      {!hasAccount && clientRegisterUrl && (
+                        <>
+                          {inviteWaUrl && (
+                            <a
+                              href={inviteWaUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-mint px-2.5 text-xs font-bold text-ink hover:bg-mint-hover"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              Invitar
+                            </a>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyRegisterLink(client.id, clientRegisterUrl)
+                            }
+                            title="Copiar enlace prellenado"
+                            aria-label="Copiar enlace prellenado"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                          >
+                            {copiedKey === client.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                <span>Copiado</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5 text-secondary" />
+                                {!inviteWaUrl && <span>Copiar link</span>}
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
 
                       <button
                         type="button"
@@ -1129,7 +1299,7 @@ export function BusinessPanelClient({
                           })
                         }
                         title="Fijar pin GPS"
-                        className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
                       >
                         <MapPin className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
                         <span className="hidden sm:inline">Pin GPS</span>
@@ -1138,6 +1308,7 @@ export function BusinessPanelClient({
                       <Button
                         variant="outline"
                         size="sm"
+                        className="h-8"
                         onClick={() => openCreateOrderModal(client.id)}
                       >
                         <Plus className="h-3.5 w-3.5" />

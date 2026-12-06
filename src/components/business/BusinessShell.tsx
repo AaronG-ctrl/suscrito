@@ -55,7 +55,7 @@ export function BusinessShell({
             <ModeSwitcher
               activeMode="business"
               hogarHref={hogarHref}
-              businessHref={isAdmin ? "/business/panel" : "/business"}
+              businessHref={isAdmin || isSupplierView ? "/business/panel" : "/business"}
               compact
             />
             <ThemeToggle />

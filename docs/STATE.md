@@ -37,6 +37,11 @@
   - **Acceso de equipo proveedor (`BusinessTeamSheet.tsx`):** creación/vinculación de cuentas de **Insumos Fasano** (`upsertB2BSupplierMemberAction`, `removeB2BSupplierMemberAction`) desde el botón **Equipo** en `/business/panel`.
   - **Vistas estrictamente aisladas para Admin y redirección inteligente:** selector **`Insumos Fasano` ↔ `Negocio cliente`** solo para `admin` en `BusinessShell.tsx` (sin mezclar barras inferiores), redirección automática de miembros proveedores a `/business/panel` y de comercios a `/business` (`src/lib/authRedirect.ts`).
 
+- **Sesión 8 (en rama `feat/b2b-whatsapp-invite-onboarding`, pendiente de aprobación y merge):**
+  - **Registro prellenado (`/business/registro`):** soporte de parámetros `?name=...&phone=...` (`Suspense` + `useSearchParams`), aviso breve de vinculación automática con Insumos Fasano y foco directo en el correo para completar en 2 campos.
+  - **Invitación 1-clic y estado de cuenta (`/business/panel` -> `Comercios`):** badges `Cuenta activa` / `Sin cuenta` según `client.user_id`, botón **Invitar** por WhatsApp (`wa.me`) con enlace prellenado (`window.location.origin`), botón rápido para copiar el enlace prellenado y acción superior **Copiar link de registro** + compartir por WhatsApp.
+  - **Micro-mejoras B2B:** `BusinessShell.tsx` enlaza directo a `/business/panel` en `ModeSwitcher` cuando `isAdmin || isSupplierView`; `createB2BOrderAction` y `updateOwnB2BClientProfileAction` (`src/app/business/actions.ts`) vinculan filas existentes sin `user_id` por teléfono normalizado para evitar duplicados.
+
 ---
 
 ## Notas operativas vigentes
