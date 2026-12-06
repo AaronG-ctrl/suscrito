@@ -13,12 +13,14 @@ import {
 import { addDaysToIsoDate, roundMoney, usdToBs } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import type {
-  B2BClient,
-  B2BPaymentModality,
-  B2BProduct,
-  B2BProductCost,
-  B2BSupplier,
+import {
+  normalizeB2BBusinessType,
+  type B2BBusinessType,
+  type B2BClient,
+  type B2BPaymentModality,
+  type B2BProduct,
+  type B2BProductCost,
+  type B2BSupplier,
 } from "@/types/business";
 
 export interface CreateB2BOrderPayload {
@@ -442,12 +444,14 @@ export async function registerB2BClientAction(payload: {
   phone: string;
   email: string;
   password: string;
+  businessType?: B2BBusinessType;
 }): Promise<{ ok: boolean; userId?: string; error?: string }> {
   try {
     const businessName = payload.businessName.trim();
     const phone = payload.phone.trim();
     const email = payload.email.trim().toLowerCase();
     const password = payload.password;
+    const normalizedType = normalizeB2BBusinessType(payload.businessType);
 
     if (!businessName || !phone || !email) {
       return {
@@ -513,12 +517,17 @@ export async function registerB2BClientAction(payload: {
     );
 
     if (matchedClient) {
+      const resolvedType =
+        normalizedType !== "general"
+          ? normalizedType
+          : normalizeB2BBusinessType(matchedClient.business_type);
       const { error: linkErr } = await admin
         .from("b2b_clients")
         .update({
           user_id: newUserId,
           business_name: matchedClient.business_name?.trim() || businessName,
           phone,
+          business_type: resolvedType,
         })
         .eq("id", matchedClient.id)
         .is("user_id", null);
@@ -536,6 +545,7 @@ export async function registerB2BClientAction(payload: {
         user_id: newUserId,
         business_name: businessName,
         phone,
+        business_type: normalizedType,
         default_requires_iva: false,
         payment_terms_days: 7,
         active: true,
@@ -571,6 +581,7 @@ export async function updateOwnB2BClientProfileAction(payload: {
   rif?: string;
   address?: string;
   defaultRequiresIva: boolean;
+  businessType?: B2BBusinessType;
 }): Promise<{ ok: boolean; error?: string }> {
   try {
     const supabase = await createClient();
@@ -604,6 +615,11 @@ export async function updateOwnB2BClientProfileAction(payload: {
       .eq("user_id", user.id)
       .maybeSingle<{ id: string }>();
 
+    const nextBusinessType =
+      payload.businessType !== undefined
+        ? normalizeB2BBusinessType(payload.businessType)
+        : undefined;
+
     if (existing) {
       const { error } = await admin
         .from("b2b_clients")
@@ -614,6 +630,9 @@ export async function updateOwnB2BClientProfileAction(payload: {
           rif: payload.rif?.trim() || null,
           address: payload.address?.trim() || null,
           default_requires_iva: Boolean(payload.defaultRequiresIva),
+          ...(nextBusinessType !== undefined
+            ? { business_type: nextBusinessType }
+            : {}),
         })
         .eq("id", existing.id);
 
@@ -639,6 +658,9 @@ export async function updateOwnB2BClientProfileAction(payload: {
             rif: payload.rif?.trim() || unlinkedClient.rif || null,
             address: payload.address?.trim() || unlinkedClient.address || null,
             default_requires_iva: Boolean(payload.defaultRequiresIva),
+            ...(nextBusinessType !== undefined
+              ? { business_type: nextBusinessType }
+              : {}),
           })
           .eq("id", unlinkedClient.id)
           .is("user_id", null);
@@ -654,6 +676,7 @@ export async function updateOwnB2BClientProfileAction(payload: {
           rif: payload.rif?.trim() || null,
           address: payload.address?.trim() || null,
           default_requires_iva: Boolean(payload.defaultRequiresIva),
+          business_type: nextBusinessType ?? "general",
           payment_terms_days: 7,
           active: true,
         });

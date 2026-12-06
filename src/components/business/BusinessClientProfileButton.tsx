@@ -6,6 +6,11 @@ import { Check, Settings2 } from "lucide-react";
 import { updateOwnB2BClientProfileAction } from "@/app/business/actions";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
+import {
+  B2B_BUSINESS_TYPE_OPTIONS,
+  normalizeB2BBusinessType,
+  type B2BBusinessType,
+} from "@/types/business";
 
 interface BusinessClientProfileButtonProps {
   initialData: {
@@ -15,6 +20,7 @@ interface BusinessClientProfileButtonProps {
     rif: string;
     address: string;
     defaultRequiresIva: boolean;
+    businessType?: B2BBusinessType;
   };
   buttonLabel?: string;
 }
@@ -33,6 +39,9 @@ export function BusinessClientProfileButton({
   const [defaultRequiresIva, setDefaultRequiresIva] = useState(
     initialData.defaultRequiresIva
   );
+  const [businessType, setBusinessType] = useState<B2BBusinessType>(
+    normalizeB2BBusinessType(initialData.businessType)
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,6 +58,7 @@ export function BusinessClientProfileButton({
       rif,
       address,
       defaultRequiresIva,
+      businessType,
     });
 
     setSaving(false);
@@ -124,6 +134,21 @@ export function BusinessClientProfileButton({
             placeholder="Dirección de entrega en Caracas"
             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
+
+          <select
+            aria-label="Tipo de comercio"
+            value={businessType}
+            onChange={(e) =>
+              setBusinessType(normalizeB2BBusinessType(e.target.value))
+            }
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
+            {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                Rubro: {opt.label}
+              </option>
+            ))}
+          </select>
 
           <label className="flex items-center gap-2 text-xs text-ocean dark:text-slate-200">
             <input

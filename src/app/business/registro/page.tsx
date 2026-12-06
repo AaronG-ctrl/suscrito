@@ -9,16 +9,27 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { createClient } from "@/lib/supabase/client";
+import {
+  B2B_BUSINESS_TYPE_OPTIONS,
+  normalizeB2BBusinessType,
+  type B2BBusinessType,
+} from "@/types/business";
 
 function BusinessRegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialName = (searchParams.get("name") ?? "").trim();
   const initialPhone = (searchParams.get("phone") ?? "").trim();
-  const isPrefilled = Boolean(initialName || initialPhone);
+  const rawType = searchParams.get("type");
+  const initialBusinessType = normalizeB2BBusinessType(rawType);
+  const isPrefilled = Boolean(
+    initialName || initialPhone || (rawType && initialBusinessType !== "general")
+  );
 
   const [businessName, setBusinessName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
+  const [businessType, setBusinessType] =
+    useState<B2BBusinessType>(initialBusinessType);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +47,7 @@ function BusinessRegisterForm() {
         phone,
         email,
         password,
+        businessType,
       });
 
       if (!res.ok) {
@@ -108,6 +120,30 @@ function BusinessRegisterForm() {
             onChange={(e) => setPhone(e.target.value)}
             required
           />
+
+          <div className="min-w-0 space-y-1 sm:space-y-1.5">
+            <label
+              htmlFor="business_type"
+              className="block truncate whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-secondary"
+            >
+              Tipo de comercio
+            </label>
+            <select
+              id="business_type"
+              name="business_type"
+              value={businessType}
+              onChange={(e) =>
+                setBusinessType(normalizeB2BBusinessType(e.target.value))
+              }
+              className="h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-ocean focus:border-mint focus:outline-none focus:ring-2 focus:ring-mint/30 sm:h-11"
+            >
+              {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <Input
             label="Correo electrónico"

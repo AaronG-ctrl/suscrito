@@ -28,6 +28,7 @@ import {
   createB2BOrderForClientAction,
   createB2BProductAction,
   recordB2BClientPaymentAction,
+  updateB2BClientBusinessTypeAction,
   updateB2BOrderDeliveryStatusAction,
   updateB2BProductAction,
   updateB2BRateConfigAction,
@@ -51,10 +52,13 @@ import type { B2BRateCurrency } from "@/lib/bcv";
 import { parseGpsFromAddress, stripGpsFromAddress } from "@/lib/geo";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
+  B2B_BUSINESS_TYPE_OPTIONS,
   B2B_DELIVERY_STATUS_META,
   B2B_PAYMENT_METHOD_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
+  normalizeB2BBusinessType,
+  type B2BBusinessType,
   type B2BClient,
   type B2BClientPayment,
   type B2BDeliveryStatus,
@@ -69,6 +73,10 @@ import {
   type B2BWholesalerPayment,
   type B2BWholesalerPurchase,
 } from "@/types/business";
+
+const SPECIFIC_BUSINESS_TYPES = B2B_BUSINESS_TYPE_OPTIONS.filter(
+  (o) => o.value !== "general"
+);
 
 const CATEGORIES = [
   "Envases y contenedores",
@@ -156,7 +164,7 @@ function buildClientWhatsappUrl(
 
 function buildBusinessRegisterUrl(
   origin: string,
-  client?: Pick<B2BClient, "business_name" | "phone">
+  client?: Pick<B2BClient, "business_name" | "phone" | "business_type">
 ): string {
   const base = `${origin.replace(/\/+$/, "")}/business/registro`;
   if (!client) return base;
@@ -164,8 +172,10 @@ function buildBusinessRegisterUrl(
   const params = new URLSearchParams();
   const cleanName = client.business_name?.trim();
   const cleanPhone = client.phone?.trim();
+  const cleanType = normalizeB2BBusinessType(client.business_type);
   if (cleanName) params.set("name", cleanName);
   if (cleanPhone) params.set("phone", cleanPhone);
+  if (cleanType !== "general") params.set("type", cleanType);
 
   const qs = params.toString();
   return qs ? `${base}?${qs}` : base;
@@ -190,6 +200,41 @@ function buildGeneralRegisterWhatsappUrl(
 ): string {
   const msg = `Hola, te saluda ${supplierName}. Registra tu comercio en Suscrito Business para ver nuestro catálogo y hacer tus pedidos directo: ${registerUrl}`;
   return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+}
+
+function HiddenBusinessTypesPicker({
+  selected,
+  onToggle,
+}: {
+  selected: B2BBusinessType[];
+  onToggle: (type: B2BBusinessType) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] font-semibold text-secondary">
+        Ocultar para rubros específicos (opcional)
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {SPECIFIC_BUSINESS_TYPES.map((opt) => {
+          const isHidden = selected.includes(opt.value);
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => onToggle(opt.value)}
+              className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                isHidden
+                  ? "border-amber-300 bg-amber-50 font-bold text-amber-800 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                  : "border-slate-200 bg-white font-medium text-secondary hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              }`}
+            >
+              {isHidden ? `Oculto: ${opt.shortLabel}` : opt.shortLabel}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function BusinessPanelClient({
@@ -234,6 +279,7 @@ export function BusinessPanelClient({
   // New client modal state
   const [newClientOpen, setNewClientOpen] = useState(false);
   const [cName, setCName] = useState("");
+  const [cBusinessType, setCBusinessType] = useState<B2BBusinessType>("general");
   const [cContact, setCContact] = useState("");
   const [cPhone, setCPhone] = useState("");
   const [cRif, setCRif] = useState("");
@@ -243,6 +289,9 @@ export function BusinessPanelClient({
   const [cTermsDays, setCTermsDays] = useState("7");
   const [clientBusy, setClientBusy] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [updatingClientTypeId, setUpdatingClientTypeId] = useState<string | null>(
+    null
+  );
 
   // Create order for client modal state
   const [createOrderOpen, setCreateOrderOpen] = useState(false);
@@ -270,6 +319,7 @@ export function BusinessPanelClient({
   const [pCost, setPCost] = useState("");
   const [pInStock, setPInStock] = useState(true);
   const [pActive, setPActive] = useState(true);
+  const [pHiddenTypes, setPHiddenTypes] = useState<B2BBusinessType[]>([]);
   const [prodBusy, setProdBusy] = useState(false);
   const [prodError, setProdError] = useState<string | null>(null);
 
@@ -281,6 +331,7 @@ export function BusinessPanelClient({
   const [npSale, setNpSale] = useState("");
   const [npCost, setNpCost] = useState("");
   const [npDesc, setNpDesc] = useState("");
+  const [npHiddenTypes, setNpHiddenTypes] = useState<B2BBusinessType[]>([]);
   const [npBusy, setNpBusy] = useState(false);
   const [npError, setNpError] = useState<string | null>(null);
 
@@ -592,6 +643,7 @@ export function BusinessPanelClient({
       rif: cRif,
       address: cAddress,
       zone: cZone,
+      businessType: cBusinessType,
       defaultRequiresIva: cRequiresIva,
       paymentTermsDays: Number(cTermsDays || 7),
     });
@@ -604,11 +656,26 @@ export function BusinessPanelClient({
 
     setNewClientOpen(false);
     setCName("");
+    setCBusinessType("general");
     setCContact("");
     setCPhone("");
     setCRif("");
     setCAddress("");
     setCZone("");
+    router.refresh();
+  }
+
+  async function handleClientTypeChange(
+    clientId: string,
+    nextType: B2BBusinessType
+  ) {
+    setUpdatingClientTypeId(clientId);
+    await updateB2BClientBusinessTypeAction({
+      supplierId: supplier.id,
+      clientId,
+      businessType: nextType,
+    });
+    setUpdatingClientTypeId(null);
     router.refresh();
   }
 
@@ -670,6 +737,7 @@ export function BusinessPanelClient({
     setPCost(String(product.cost_price_usd));
     setPInStock(product.in_stock);
     setPActive(product.active);
+    setPHiddenTypes(product.hidden_for_types ?? []);
     setProdError(null);
   }
 
@@ -688,6 +756,7 @@ export function BusinessPanelClient({
       costPriceUsd: Number(pCost),
       inStock: pInStock,
       active: pActive,
+      hiddenForTypes: pHiddenTypes,
     });
 
     setProdBusy(false);
@@ -715,6 +784,7 @@ export function BusinessPanelClient({
       salePriceUsd: Number(npSale),
       costPriceUsd: Number(npCost || 0),
       description: npDesc,
+      hiddenForTypes: npHiddenTypes,
     });
 
     setNpBusy(false);
@@ -730,6 +800,7 @@ export function BusinessPanelClient({
     setNpSale("");
     setNpCost("");
     setNpDesc("");
+    setNpHiddenTypes([]);
     router.refresh();
   }
 
@@ -1250,8 +1321,28 @@ export function BusinessPanelClient({
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
-                      {!hasAccount && clientRegisterUrl && (
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
+                      <select
+                        aria-label={`Tipo de comercio para ${client.business_name}`}
+                        disabled={updatingClientTypeId === client.id}
+                        value={normalizeB2BBusinessType(client.business_type)}
+                        onChange={(e) =>
+                          handleClientTypeChange(
+                            client.id,
+                            normalizeB2BBusinessType(e.target.value)
+                          )
+                        }
+                        className="h-8 max-w-[175px] rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-ocean focus:border-mint focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      >
+                        {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.shortLabel}
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {!hasAccount && clientRegisterUrl && (
                         <>
                           {inviteWaUrl && (
                             <a
@@ -1314,6 +1405,7 @@ export function BusinessPanelClient({
                         <Plus className="h-3.5 w-3.5" />
                         Pedido
                       </Button>
+                      </div>
                     </div>
                   </Card>
                 );
@@ -1357,6 +1449,7 @@ export function BusinessPanelClient({
               size="sm"
               onClick={() => {
                 setNpError(null);
+                setNpHiddenTypes([]);
                 setNewProdOpen(true);
               }}
             >
@@ -1404,6 +1497,13 @@ export function BusinessPanelClient({
                       <p className="text-[11px] text-secondary">
                         {product.presentation}
                         {product.sku ? ` · ${product.sku}` : ""}
+                        {(product.hidden_for_types ?? []).length > 0
+                          ? ` · Oculto en ${product.hidden_for_types.length} ${
+                              product.hidden_for_types.length === 1
+                                ? "rubro"
+                                : "rubros"
+                            }`
+                          : ""}
                       </p>
                       <div className="flex flex-wrap gap-2 text-[11px]">
                         <span>
@@ -1607,6 +1707,20 @@ export function BusinessPanelClient({
             placeholder="Nombre del negocio / restaurante *"
             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
+          <select
+            aria-label="Tipo de comercio"
+            value={cBusinessType}
+            onChange={(e) =>
+              setCBusinessType(normalizeB2BBusinessType(e.target.value))
+            }
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
+            {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                Tipo: {opt.label}
+              </option>
+            ))}
+          </select>
           <div className="grid grid-cols-2 gap-2">
             <input
               type="text"
@@ -1909,6 +2023,17 @@ export function BusinessPanelClient({
               </label>
             </div>
 
+            <HiddenBusinessTypesPicker
+              selected={pHiddenTypes}
+              onToggle={(type) =>
+                setPHiddenTypes((prev) =>
+                  prev.includes(type)
+                    ? prev.filter((t) => t !== type)
+                    : [...prev, type]
+                )
+              }
+            />
+
             {prodError && (
               <p className="text-xs font-medium text-red-600">{prodError}</p>
             )}
@@ -1990,6 +2115,16 @@ export function BusinessPanelClient({
             onChange={(e) => setNpDesc(e.target.value)}
             placeholder="Nota o descripción (opcional)"
             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          />
+          <HiddenBusinessTypesPicker
+            selected={npHiddenTypes}
+            onToggle={(type) =>
+              setNpHiddenTypes((prev) =>
+                prev.includes(type)
+                  ? prev.filter((t) => t !== type)
+                  : [...prev, type]
+              )
+            }
           />
           {npError && <p className="text-xs font-medium text-red-600">{npError}</p>}
           <Button type="submit" variant="primary" size="lg" fullWidth disabled={npBusy}>

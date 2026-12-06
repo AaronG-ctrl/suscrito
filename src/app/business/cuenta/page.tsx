@@ -25,6 +25,7 @@ import {
   B2B_PAYMENT_METHOD_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
+  normalizeB2BBusinessType,
   type B2BClientPayment,
   type B2BOrder,
   type B2BOrderItem,
@@ -162,6 +163,7 @@ export default async function BusinessAccountPage() {
               rif: client?.rif ?? "",
               address: client?.address ?? context.current.profile?.address ?? "",
               defaultRequiresIva: Boolean(client?.default_requires_iva),
+              businessType: normalizeB2BBusinessType(client?.business_type),
             }}
             buttonLabel={client ? "Mis datos" : "Completar ficha"}
           />
@@ -195,6 +197,7 @@ export default async function BusinessAccountPage() {
                 rif: "",
                 address: context.current.profile?.address ?? "",
                 defaultRequiresIva: false,
+                businessType: "general",
               }}
               buttonLabel="Completar datos de mi comercio"
             />
