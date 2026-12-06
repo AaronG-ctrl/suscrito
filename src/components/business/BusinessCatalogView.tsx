@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { createB2BOrderAction } from "@/app/business/actions";
+import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -132,6 +133,11 @@ interface SubmittedOrderConfirmation {
   orderId: string;
   orderNumber: number;
   deliveryPin: string;
+  includesIva: boolean;
+  subtotalUsd: number;
+  subtotalBs: number;
+  ivaUsd: number;
+  ivaBs: number;
   totalUsd: number;
   totalBs: number;
   summaryLines: string[];
@@ -331,14 +337,18 @@ export function BusinessCatalogView({
     const subtotalUsd = roundMoney(
       cartLines.reduce((acc, l) => acc + l.lineSubtotalUsd, 0)
     );
+    const subtotalBs = usdToBs(subtotalUsd, activeRateBs);
     const ivaUsd = includesIva ? roundMoney(subtotalUsd * (ivaPct / 100)) : 0;
+    const ivaBs = includesIva ? usdToBs(ivaUsd, activeRateBs) : 0;
     const totalUsd = roundMoney(subtotalUsd + ivaUsd);
     const totalBs = usdToBs(totalUsd, activeRateBs);
     return {
       itemsCount: cartLines.length,
       totalUnits,
       subtotalUsd,
+      subtotalBs,
       ivaUsd,
+      ivaBs,
       totalUsd,
       totalBs,
     };
@@ -388,13 +398,10 @@ export function BusinessCatalogView({
     setCheckoutOpen(true);
   }
 
-  function getSingleConsultUrl(product: B2BProduct, displayUsd: number): string | null {
+  function getSingleConsultUrl(product: B2BProduct, baseUsd: number): string | null {
     if (!whatsappDigits) return null;
-    const fiscalLabel = includesIva
-      ? `Factura fiscal (+${ivaPct.toFixed(0)}% IVA)`
-      : "Nota de entrega (sin IVA)";
     const skuPart = product.sku ? `[${product.sku}] ` : "";
-    const text = `Hola ${supplierName}, quiero consultar: ${skuPart}${product.name} (${product.presentation}) — Ref. ${formatUsd(displayUsd)} (${fiscalLabel}).`;
+    const text = `Hola ${supplierName}, quiero consultar: ${skuPart}${product.name} (${product.presentation}) — Ref. ${formatUsd(baseUsd)}.`;
     return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(text)}`;
   }
 
@@ -416,6 +423,12 @@ export function BusinessCatalogView({
       "",
       `Documento: ${fiscalLabel}`,
       `Pago: ${modalityLabel}`,
+      `Base imponible: ${formatUsd(cartSummary.subtotalUsd)} (${formatBs(cartSummary.subtotalBs)})`,
+      ...(includesIva
+        ? [
+            `IVA (${ivaPct.toFixed(0)}%): ${formatUsd(cartSummary.ivaUsd)} (${formatBs(cartSummary.ivaBs)})`,
+          ]
+        : []),
       `Total: ${formatUsd(cartSummary.totalUsd)} (${formatBs(cartSummary.totalBs)})`,
     ].join("\n");
     return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(msg)}`;
@@ -427,6 +440,12 @@ export function BusinessCatalogView({
       `Hola ${supplierName}, acabo de registrar el Pedido #${order.orderNumber} en Suscrito Business.`,
       `Comercio: ${businessName || "Mi negocio"}`,
       ...order.summaryLines,
+      ...(order.includesIva
+        ? [
+            `Base imponible: ${formatUsd(order.subtotalUsd)} (${formatBs(order.subtotalBs)})`,
+            `IVA (${ivaPct.toFixed(0)}%): ${formatUsd(order.ivaUsd)} (${formatBs(order.ivaBs)})`,
+          ]
+        : []),
       `Total: ${formatUsd(order.totalUsd)} (${formatBs(order.totalBs)})`,
       `PIN entrega: ${order.deliveryPin}`,
     ].join("\n");
@@ -465,10 +484,20 @@ export function BusinessCatalogView({
       return;
     }
 
+    const finalIncludesIva = result.includesIva ?? includesIva;
+    const finalSubtotalUsd = result.subtotalUsd ?? cartSummary.subtotalUsd;
+    const finalIvaUsd =
+      result.ivaAmountUsd ?? (finalIncludesIva ? cartSummary.ivaUsd : 0);
+
     setSubmittedOrder({
       orderId: result.orderId,
       orderNumber: result.orderNumber,
       deliveryPin: result.deliveryPin ?? "0000",
+      includesIva: finalIncludesIva,
+      subtotalUsd: finalSubtotalUsd,
+      subtotalBs: usdToBs(finalSubtotalUsd, activeRateBs),
+      ivaUsd: finalIvaUsd,
+      ivaBs: finalIncludesIva ? usdToBs(finalIvaUsd, activeRateBs) : 0,
       totalUsd: result.totalUsd ?? cartSummary.totalUsd,
       totalBs: result.totalBs ?? cartSummary.totalBs,
       summaryLines,
@@ -520,7 +549,7 @@ export function BusinessCatalogView({
         </Card>
       )}
 
-      {/* Buscador + Selector de IVA y tasa BCV */}
+      {/* Buscador + Selector de tasa BCV */}
       <Card padding="sm" className="space-y-3">
         <div className="relative">
           <Search
@@ -548,34 +577,9 @@ export function BusinessCatalogView({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            role="group"
-            aria-label="Modalidad fiscal de precios"
-            className="inline-flex rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90"
-          >
-            <button
-              type="button"
-              onClick={() => setIncludesIva(false)}
-              className={`touch-manipulation rounded-[10px] px-2.5 py-1 text-[11px] transition-colors ${
-                !includesIva
-                  ? "bg-mint font-bold text-ink shadow-sm"
-                  : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
-              }`}
-            >
-              Sin IVA
-            </button>
-            <button
-              type="button"
-              onClick={() => setIncludesIva(true)}
-              className={`touch-manipulation rounded-[10px] px-2.5 py-1 text-[11px] transition-colors ${
-                includesIva
-                  ? "bg-mint font-bold text-ink shadow-sm"
-                  : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
-              }`}
-            >
-              +{ivaPct.toFixed(0)}% IVA
-            </button>
-          </div>
+          <span className="text-[11px] font-medium text-secondary">
+            Tasa de referencia
+          </span>
 
           <div
             role="group"
@@ -695,13 +699,10 @@ export function BusinessCatalogView({
         <div className="grid gap-3 sm:grid-cols-2">
           {filteredProducts.map((product) => {
             const Icon = CATEGORY_ICON_MAP[product.category] ?? Package;
-            const baseUsd = Number(product.sale_price_usd || 0);
-            const displayUsd = includesIva
-              ? roundMoney(baseUsd * (1 + ivaPct / 100))
-              : roundMoney(baseUsd);
-            const displayBs = usdToBs(displayUsd, activeRateBs);
+            const baseUsd = roundMoney(Number(product.sale_price_usd || 0));
+            const baseBs = usdToBs(baseUsd, activeRateBs);
             const qtyInCart = cart[product.id] ?? 0;
-            const waUrl = getSingleConsultUrl(product, displayUsd);
+            const waUrl = getSingleConsultUrl(product, baseUsd);
 
             return (
               <Card
@@ -755,16 +756,11 @@ export function BusinessCatalogView({
 
                 <div className="flex items-end justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
                   <div>
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="price text-lg font-extrabold text-ocean dark:text-slate-50">
-                        {formatUsd(displayUsd)}
-                      </span>
-                      <span className="text-[10px] font-semibold uppercase tracking-wide text-secondary">
-                        {includesIva ? "c/ IVA" : "s/ IVA"}
-                      </span>
-                    </div>
+                    <span className="price text-lg font-extrabold text-ocean dark:text-slate-50">
+                      {formatUsd(baseUsd)}
+                    </span>
                     <p className="price text-xs font-medium text-secondary">
-                      {formatBs(displayBs)}
+                      {formatBs(baseBs)}
                     </p>
                   </div>
 
@@ -838,11 +834,10 @@ export function BusinessCatalogView({
               </div>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                 <span className="price text-base font-extrabold text-white">
-                  {formatUsd(cartSummary.totalUsd)}
+                  {formatUsd(cartSummary.subtotalUsd)}
                 </span>
                 <span className="price text-xs text-slate-300">
-                  {formatBs(cartSummary.totalBs)} ·{" "}
-                  {includesIva ? `c/ IVA ${ivaPct.toFixed(0)}%` : "Nota entrega"}
+                  {formatBs(cartSummary.subtotalBs)}
                 </span>
               </div>
             </div>
@@ -888,6 +883,12 @@ export function BusinessCatalogView({
                 Total: <strong className="price">{formatUsd(submittedOrder.totalUsd)}</strong> (
                 {formatBs(submittedOrder.totalBs)})
               </p>
+              {submittedOrder.includesIva && (
+                <p className="mt-1 text-[11px] text-secondary">
+                  Base {formatUsd(submittedOrder.subtotalUsd)} + IVA ({ivaPct.toFixed(0)}%){" "}
+                  {formatUsd(submittedOrder.ivaUsd)}
+                </p>
+              )}
               <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
                 <span className="text-secondary">PIN de entrega:</span>
                 <strong className="price text-base tracking-widest text-ocean dark:text-mint">
@@ -995,42 +996,19 @@ export function BusinessCatalogView({
               </div>
             </div>
 
-            {/* Selector Fiscal */}
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold text-ocean dark:text-slate-100">
-                Documento fiscal
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIncludesIva(false)}
-                  className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
-                    !includesIva
-                      ? "border-mint bg-mint font-bold text-ink"
-                      : "border-slate-200 bg-white text-secondary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  }`}
-                >
-                  Nota de entrega
-                  <span className="block text-[10px] font-normal opacity-80">
-                    Sin IVA
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIncludesIva(true)}
-                  className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
-                    includesIva
-                      ? "border-mint bg-mint font-bold text-ink"
-                      : "border-slate-200 bg-white text-secondary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                  }`}
-                >
-                  Factura fiscal
-                  <span className="block text-[10px] font-normal opacity-80">
-                    +{ivaPct.toFixed(0)}% IVA
-                  </span>
-                </button>
-              </div>
-            </div>
+            {/* Opción de IVA sobre todo el carrito + Desglose Base / IVA / Total */}
+            <BusinessIvaSummaryCard
+              includesIva={includesIva}
+              onChangeIncludesIva={setIncludesIva}
+              ivaPct={ivaPct}
+              subtotalUsd={cartSummary.subtotalUsd}
+              subtotalBs={cartSummary.subtotalBs}
+              ivaUsd={cartSummary.ivaUsd}
+              ivaBs={cartSummary.ivaBs}
+              totalUsd={cartSummary.totalUsd}
+              totalBs={cartSummary.totalBs}
+              totalLabel="Total estimado"
+            />
 
             {/* Selector Modalidad de Pago */}
             <div className="space-y-1.5">
@@ -1061,37 +1039,6 @@ export function BusinessCatalogView({
               <p className="text-[11px] text-secondary">
                 {MODALITY_DESCRIPTIONS[paymentModality]}
               </p>
-            </div>
-
-            {/* Resumen Totales */}
-            <div className="space-y-1 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/50">
-              <div className="flex justify-between text-secondary">
-                <span>Subtotal</span>
-                <span className="price font-semibold text-ocean dark:text-slate-100">
-                  {formatUsd(cartSummary.subtotalUsd)}
-                </span>
-              </div>
-              {includesIva && (
-                <div className="flex justify-between text-secondary">
-                  <span>IVA ({ivaPct.toFixed(0)}%)</span>
-                  <span className="price font-semibold text-ocean dark:text-slate-100">
-                    {formatUsd(cartSummary.ivaUsd)}
-                  </span>
-                </div>
-              )}
-              <div className="flex items-baseline justify-between border-t border-slate-200/80 pt-1.5 dark:border-slate-800">
-                <span className="font-bold text-ocean dark:text-slate-100">
-                  Total estimado
-                </span>
-                <div className="text-right">
-                  <span className="price text-base font-extrabold text-ocean dark:text-slate-50">
-                    {formatUsd(cartSummary.totalUsd)}
-                  </span>
-                  <span className="price block text-[11px] text-secondary">
-                    {formatBs(cartSummary.totalBs)}
-                  </span>
-                </div>
-              </div>
             </div>
 
             {isAuthenticated ? (

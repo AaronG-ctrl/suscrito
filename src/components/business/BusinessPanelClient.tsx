@@ -19,6 +19,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Trash2,
   TrendingUp,
   UserCog,
   Users,
@@ -39,6 +40,7 @@ import {
   type B2BNavTarget,
   type B2BPinTarget,
 } from "@/components/business/BusinessGpsDispatch";
+import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
 import { BusinessRemindersSheet } from "@/components/business/BusinessRemindersSheet";
 import {
   BusinessTeamSheet,
@@ -540,20 +542,47 @@ export function BusinessPanelClient({
       .slice(0, 25);
   }, [products, orderProdQuery]);
 
-  const orderDraftTotals = useMemo(() => {
-    let sub = 0;
+  const orderDraftLines = useMemo(() => {
+    const lines: Array<{
+      product: PanelProductRow;
+      qty: number;
+      lineSubtotalUsd: number;
+    }> = [];
     for (const [id, qty] of Object.entries(orderCart)) {
       if (qty <= 0) continue;
       const prod = products.find((p) => p.id === id);
       if (!prod) continue;
-      sub = roundMoney(sub + Number(prod.sale_price_usd) * qty);
+      lines.push({
+        product: prod,
+        qty,
+        lineSubtotalUsd: roundMoney(Number(prod.sale_price_usd) * qty),
+      });
     }
+    return lines;
+  }, [orderCart, products]);
+
+  const orderDraftTotals = useMemo(() => {
+    const totalUnits = orderDraftLines.reduce((acc, l) => acc + l.qty, 0);
+    const sub = roundMoney(
+      orderDraftLines.reduce((acc, l) => acc + l.lineSubtotalUsd, 0)
+    );
     const ivaPct = Number(supplier.default_iva_pct ?? 16);
     const iva = orderIva ? roundMoney(sub * (ivaPct / 100)) : 0;
     const total = roundMoney(sub + iva);
     const rate = orderCurrency === "EUR" ? liveEur : liveUsd;
-    return { sub, iva, total, totalBs: usdToBs(total, rate), rate };
-  }, [orderCart, products, orderIva, supplier.default_iva_pct, orderCurrency, liveEur, liveUsd]);
+    return {
+      itemsCount: orderDraftLines.length,
+      totalUnits,
+      sub,
+      subBs: usdToBs(sub, rate),
+      ivaPct,
+      iva,
+      ivaBs: orderIva ? usdToBs(iva, rate) : 0,
+      total,
+      totalBs: usdToBs(total, rate),
+      rate,
+    };
+  }, [orderDraftLines, orderIva, supplier.default_iva_pct, orderCurrency, liveEur, liveUsd]);
 
   async function handleRateConfigChange(
     nextMode: B2BRateCurrency,
@@ -1104,6 +1133,18 @@ export function BusinessPanelClient({
                             </span>
                           </li>
                         ))}
+                        {order.includes_iva && (
+                          <li className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-1.5 text-[11px] text-secondary dark:border-slate-800">
+                            <span>
+                              Base {formatUsd(order.subtotal_usd)} + IVA (
+                              {Number(order.iva_pct).toFixed(0)}%){" "}
+                              {formatUsd(order.iva_amount_usd)}
+                            </span>
+                            <span className="price font-bold text-ocean dark:text-slate-100">
+                              {formatUsd(order.total_usd)}
+                            </span>
+                          </li>
+                        )}
                       </ul>
                     )}
 
@@ -1862,6 +1903,80 @@ export function BusinessPanelClient({
             })}
           </div>
 
+          {orderDraftLines.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wide text-secondary">
+                  Carrito del pedido ({orderDraftTotals.itemsCount}{" "}
+                  {orderDraftTotals.itemsCount === 1 ? "producto" : "productos"} ·{" "}
+                  {orderDraftTotals.totalUnits}{" "}
+                  {orderDraftTotals.totalUnits === 1 ? "bulto/und" : "bultos/und"})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOrderCart({})}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 hover:underline"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Vaciar
+                </button>
+              </div>
+              <div className="divide-y divide-slate-200/70 rounded-xl border border-slate-200/80 bg-slate-50/70 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900/50">
+                {orderDraftLines.map(({ product, qty, lineSubtotalUsd }) => (
+                  <div
+                    key={product.id}
+                    className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-bold text-ocean dark:text-slate-100">
+                        {product.name}
+                      </p>
+                      <p className="text-[10px] text-secondary">
+                        {product.presentation} · {formatUsd(product.sale_price_usd)} c/u
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="inline-flex h-7 items-center rounded-lg border border-slate-200 bg-white px-0.5 dark:border-slate-700 dark:bg-slate-800">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOrderCart((prev) => ({
+                              ...prev,
+                              [product.id]: Math.max(0, (prev[product.id] ?? 0) - 1),
+                            }))
+                          }
+                          aria-label={`Reducir ${product.name}`}
+                          className="flex h-6 w-6 items-center justify-center rounded text-ocean dark:text-slate-100"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="price min-w-[20px] text-center font-bold text-ocean dark:text-slate-100">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOrderCart((prev) => ({
+                              ...prev,
+                              [product.id]: (prev[product.id] ?? 0) + 1,
+                            }))
+                          }
+                          aria-label={`Aumentar ${product.name}`}
+                          className="flex h-6 w-6 items-center justify-center rounded text-ocean dark:text-slate-100"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                      <span className="price w-14 text-right font-bold text-ocean dark:text-slate-100">
+                        {formatUsd(lineSubtotalUsd)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <select
               value={orderModality}
@@ -1905,15 +2020,18 @@ export function BusinessPanelClient({
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-ocean dark:text-slate-200">
-            <input
-              type="checkbox"
-              checked={orderIva}
-              onChange={(e) => setOrderIva(e.target.checked)}
-              className="h-4 w-4 accent-mint"
-            />
-            Aplicar IVA (+{Number(supplier.default_iva_pct).toFixed(0)}%)
-          </label>
+          <BusinessIvaSummaryCard
+            includesIva={orderIva}
+            onChangeIncludesIva={setOrderIva}
+            ivaPct={orderDraftTotals.ivaPct}
+            subtotalUsd={orderDraftTotals.sub}
+            subtotalBs={orderDraftTotals.subBs}
+            ivaUsd={orderDraftTotals.iva}
+            ivaBs={orderDraftTotals.ivaBs}
+            totalUsd={orderDraftTotals.total}
+            totalBs={orderDraftTotals.totalBs}
+            totalLabel="Total del pedido"
+          />
 
           <input
             type="text"
@@ -1922,13 +2040,6 @@ export function BusinessPanelClient({
             placeholder="Nota del pedido (opcional)"
             className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
-
-          <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs dark:bg-slate-900">
-            <span className="font-semibold text-secondary">Total pedido:</span>
-            <span className="price font-extrabold text-ocean dark:text-slate-100">
-              {formatUsd(orderDraftTotals.total)} ({formatBs(orderDraftTotals.totalBs)})
-            </span>
-          </div>
 
           {createOrderError && (
             <p className="text-xs font-medium text-red-600">{createOrderError}</p>
@@ -1941,7 +2052,11 @@ export function BusinessPanelClient({
             fullWidth
             disabled={createOrderBusy}
           >
-            {createOrderBusy ? "Creando..." : "Guardar pedido"}
+            {createOrderBusy
+              ? "Creando..."
+              : orderDraftLines.length > 0
+                ? `Guardar pedido · ${formatUsd(orderDraftTotals.total)}`
+                : "Guardar pedido"}
           </Button>
         </form>
       </BottomSheet>
