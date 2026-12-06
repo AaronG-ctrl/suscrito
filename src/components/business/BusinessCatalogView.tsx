@@ -28,6 +28,10 @@ import {
 import { createB2BOrderAction } from "@/app/business/actions";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
 import {
+  BusinessWhatsappChannelButtons,
+  type B2BWhatsappChannel,
+} from "@/components/business/BusinessWhatsappChannels";
+import {
   ProductImageLightbox,
   type ProductPreviewItem,
 } from "@/components/business/ProductImageLightbox";
@@ -125,7 +129,7 @@ interface BusinessCatalogViewProps {
   tasaBcvEur: number;
   defaultRateCurrency?: B2BRateCurrency;
   ivaPct: number;
-  whatsappPrimary: string | null;
+  whatsappChannels: B2BWhatsappChannel[];
   supplierName: string;
   isAuthenticated: boolean;
   clientBusinessType?: B2BBusinessType;
@@ -155,7 +159,7 @@ export function BusinessCatalogView({
   tasaBcvEur,
   defaultRateCurrency = "USD",
   ivaPct,
-  whatsappPrimary,
+  whatsappChannels,
   supplierName,
   isAuthenticated,
   clientBusinessType = "general",
@@ -185,6 +189,10 @@ export function BusinessCatalogView({
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [previewProduct, setPreviewProduct] =
     useState<ProductPreviewItem | null>(null);
+  const [consultTarget, setConsultTarget] = useState<{
+    productName: string;
+    message: string;
+  } | null>(null);
 
   const [businessName, setBusinessName] = useState(
     initialClientData?.businessName ?? ""
@@ -361,13 +369,6 @@ export function BusinessCatalogView({
     };
   }, [cartLines, includesIva, ivaPct, activeRateBs]);
 
-  const whatsappDigits = useMemo(() => {
-    if (!whatsappPrimary) return null;
-    const digits = whatsappPrimary.replace(/[^0-9]/g, "");
-    if (!digits) return null;
-    return digits.startsWith("58") ? digits : `58${digits.replace(/^0/, "")}`;
-  }, [whatsappPrimary]);
-
   function setProductQty(productId: string, nextQty: number) {
     setSubmittedOrder(null);
     setSubmitError(null);
@@ -405,15 +406,13 @@ export function BusinessCatalogView({
     setCheckoutOpen(true);
   }
 
-  function getSingleConsultUrl(product: B2BProduct, baseUsd: number): string | null {
-    if (!whatsappDigits) return null;
+  function getSingleConsultMessage(product: B2BProduct, baseUsd: number): string {
     const skuPart = product.sku ? `[${product.sku}] ` : "";
-    const text = `Hola ${supplierName}, quiero consultar: ${skuPart}${product.name} (${product.presentation}) — Ref. ${formatUsd(baseUsd)}.`;
-    return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(text)}`;
+    return `Hola ${supplierName}, quiero consultar: ${skuPart}${product.name} (${product.presentation}) — Ref. ${formatUsd(baseUsd)}.`;
   }
 
-  function getGuestCartWhatsappUrl(): string | null {
-    if (!whatsappDigits || cartLines.length === 0) return null;
+  function getGuestCartWhatsappMessage(): string | null {
+    if (whatsappChannels.length === 0 || cartLines.length === 0) return null;
     const fiscalLabel = includesIva
       ? `Factura fiscal (+${ivaPct.toFixed(0)}% IVA)`
       : "Nota de entrega (sin IVA)";
@@ -424,7 +423,7 @@ export function BusinessCatalogView({
           `• ${l.qty} × ${l.product.name} (${l.product.presentation}) = ${formatUsd(l.lineSubtotalUsd)}`
       )
       .join("\n");
-    const msg = [
+    return [
       `Hola ${supplierName}, te envío mi pedido:`,
       itemsText,
       "",
@@ -438,12 +437,13 @@ export function BusinessCatalogView({
         : []),
       `Total: ${formatUsd(cartSummary.totalUsd)} (${formatBs(cartSummary.totalBs)})`,
     ].join("\n");
-    return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(msg)}`;
   }
 
-  function getConfirmedOrderWhatsappUrl(order: SubmittedOrderConfirmation): string | null {
-    if (!whatsappDigits) return null;
-    const msg = [
+  function getConfirmedOrderWhatsappMessage(
+    order: SubmittedOrderConfirmation
+  ): string | null {
+    if (whatsappChannels.length === 0) return null;
+    return [
       `Hola ${supplierName}, acabo de registrar el Pedido #${order.orderNumber} en Suscrito Business.`,
       `Comercio: ${businessName || "Mi negocio"}`,
       ...order.summaryLines,
@@ -456,7 +456,6 @@ export function BusinessCatalogView({
       `Total: ${formatUsd(order.totalUsd)} (${formatBs(order.totalBs)})`,
       `PIN entrega: ${order.deliveryPin}`,
     ].join("\n");
-    return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(msg)}`;
   }
 
   async function handleConfirmOrder(e: React.FormEvent) {
@@ -709,7 +708,6 @@ export function BusinessCatalogView({
             const baseUsd = roundMoney(Number(product.sale_price_usd || 0));
             const baseBs = usdToBs(baseUsd, activeRateBs);
             const qtyInCart = cart[product.id] ?? 0;
-            const waUrl = getSingleConsultUrl(product, baseUsd);
 
             return (
               <Card
@@ -796,17 +794,21 @@ export function BusinessCatalogView({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    {waUrl && qtyInCart === 0 && (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noreferrer"
+                    {whatsappChannels.length > 0 && qtyInCart === 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConsultTarget({
+                            productName: product.name,
+                            message: getSingleConsultMessage(product, baseUsd),
+                          })
+                        }
                         title="Consultar por WhatsApp"
                         aria-label={`Consultar ${product.name} por WhatsApp`}
                         className="touch-manipulation inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-secondary transition-colors hover:border-mint/50 hover:text-ocean dark:border-slate-700 dark:hover:text-mint"
                       >
                         <MessageCircle className="h-4 w-4" />
-                      </a>
+                      </button>
                     )}
 
                     {qtyInCart === 0 ? (
@@ -939,18 +941,19 @@ export function BusinessCatalogView({
               </Link>
 
               {(() => {
-                const confirmedWa = getConfirmedOrderWhatsappUrl(submittedOrder);
-                if (!confirmedWa) return null;
+                const confirmedMsg =
+                  getConfirmedOrderWhatsappMessage(submittedOrder);
+                if (!confirmedMsg) return null;
                 return (
-                  <a
-                    href={confirmedWa}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <MessageCircle className="h-4 w-4 text-mint-hover dark:text-mint" />
-                    Avisar por WhatsApp a {supplierName}
-                  </a>
+                  <div className="space-y-1.5 pt-1 text-left">
+                    <p className="text-center text-[11px] font-semibold text-secondary">
+                      Avisar por WhatsApp a {supplierName}
+                    </p>
+                    <BusinessWhatsappChannelButtons
+                      channels={whatsappChannels}
+                      message={confirmedMsg}
+                    />
+                  </div>
                 );
               })()}
             </div>
@@ -1172,18 +1175,18 @@ export function BusinessCatalogView({
                 </Link>
 
                 {(() => {
-                  const guestWa = getGuestCartWhatsappUrl();
-                  if (!guestWa) return null;
+                  const guestMsg = getGuestCartWhatsappMessage();
+                  if (!guestMsg) return null;
                   return (
-                    <a
-                      href={guestWa}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <MessageCircle className="h-4 w-4 text-mint-hover dark:text-mint" />
-                      Enviar pedido por WhatsApp
-                    </a>
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-center text-[11px] font-semibold text-secondary">
+                        O enviar pedido por WhatsApp a {supplierName}
+                      </p>
+                      <BusinessWhatsappChannelButtons
+                        channels={whatsappChannels}
+                        message={guestMsg}
+                      />
+                    </div>
                   );
                 })()}
               </div>
@@ -1215,6 +1218,26 @@ export function BusinessCatalogView({
             : undefined
         }
       />
+
+      <BottomSheet
+        open={Boolean(consultTarget)}
+        onClose={() => setConsultTarget(null)}
+        title={`Consultar · ${supplierName}`}
+        subtitle={consultTarget?.productName}
+      >
+        {consultTarget && (
+          <div className="space-y-2.5 pb-1">
+            <p className="text-xs text-secondary">
+              Elige cualquiera de las líneas de WhatsApp para enviar tu consulta:
+            </p>
+            <BusinessWhatsappChannelButtons
+              channels={whatsappChannels}
+              message={consultTarget.message}
+              onSelect={() => setConsultTarget(null)}
+            />
+          </div>
+        )}
+      </BottomSheet>
     </section>
   );
 }

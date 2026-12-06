@@ -1,14 +1,19 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { MessageCircle } from "lucide-react";
 import {
   BusinessCatalogView,
   type B2BAutoRepeatOrder,
   type B2BLastOrderSummary,
   type InitialB2BClientData,
 } from "@/components/business/BusinessCatalogView";
+import {
+  BusinessWhatsappHeaderButton,
+  normalizeVenezuelanWhatsappDigits,
+  type B2BWhatsappChannel,
+} from "@/components/business/BusinessWhatsappChannels";
 import { getB2BRatePreference, getLiveBcvRate } from "@/lib/bcv";
 import { getDefaultB2BSupplier, getUserB2BContext } from "@/lib/business";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { B2BOrder, B2BOrderItem, B2BProduct } from "@/types/business";
 
@@ -157,10 +162,51 @@ export default async function BusinessHomePage({
       }
     : null;
 
-  const whatsappDigits = supplier?.whatsapp_primary?.replace(/[^0-9]/g, "");
-  const whatsappUrl = whatsappDigits
-    ? `https://wa.me/58${whatsappDigits.replace(/^0/, "")}`
-    : null;
+  const rawPhones = [supplier?.whatsapp_primary, supplier?.whatsapp_secondary].filter(
+    (p): p is string => Boolean(p && p.trim())
+  );
+
+  const ownerNameByDigits = new Map<string, string>();
+  if (supplier && rawPhones.length > 0) {
+    const admin = createAdminClient();
+    const { data: ownerMembers } = await admin
+      .from("b2b_supplier_members")
+      .select("user_id")
+      .eq("supplier_id", supplier.id)
+      .eq("member_role", "owner");
+
+    const ownerUserIds = (ownerMembers ?? []).map(
+      (m: { user_id: string }) => m.user_id
+    );
+    if (ownerUserIds.length > 0) {
+      const { data: ownerProfiles } = await admin
+        .from("users")
+        .select("full_name, phone")
+        .in("id", ownerUserIds);
+
+      for (const p of (ownerProfiles ?? []) as Array<{
+        full_name: string | null;
+        phone: string | null;
+      }>) {
+        if (!p.phone || !p.full_name) continue;
+        const norm = normalizeVenezuelanWhatsappDigits(p.phone);
+        if (norm) ownerNameByDigits.set(norm, p.full_name.trim());
+      }
+    }
+  }
+
+  const seenDigits = new Set<string>();
+  const whatsappChannels: B2BWhatsappChannel[] = [];
+  for (const phone of rawPhones) {
+    const norm = normalizeVenezuelanWhatsappDigits(phone);
+    if (!norm || seenDigits.has(norm)) continue;
+    seenDigits.add(norm);
+    const matchedName = ownerNameByDigits.get(norm);
+    whatsappChannels.push({
+      label: matchedName || `WhatsApp ${whatsappChannels.length + 1}`,
+      phone: phone.trim(),
+    });
+  }
 
   return (
     <div className="space-y-3.5">
@@ -186,18 +232,10 @@ export default async function BusinessHomePage({
           )}
         </div>
 
-        {whatsappUrl && (
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Escribir por WhatsApp"
-            className="touch-manipulation inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean transition-colors hover:border-mint/50 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-          >
-            <MessageCircle className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-            <span className="hidden sm:inline">WhatsApp</span>
-          </a>
-        )}
+        <BusinessWhatsappHeaderButton
+          supplierName={supplier?.name ?? "Insumos Fasano"}
+          channels={whatsappChannels}
+        />
       </div>
 
       <BusinessCatalogView
@@ -207,7 +245,7 @@ export default async function BusinessHomePage({
         tasaBcvEur={bcv.tasaBcvEur}
         defaultRateCurrency={defaultRateCurrency}
         ivaPct={Number(supplier?.default_iva_pct ?? 16)}
-        whatsappPrimary={supplier?.whatsapp_primary ?? null}
+        whatsappChannels={whatsappChannels}
         supplierName={supplier?.name ?? "Insumos Fasano"}
         isAuthenticated={Boolean(context.current)}
         clientBusinessType={context.clientProfile?.business_type ?? "general"}

@@ -18,6 +18,7 @@ export interface TeamMemberRow {
   userId: string;
   fullName: string;
   email: string;
+  phone?: string | null;
   memberRole: B2BMemberRole;
 }
 
@@ -131,7 +132,10 @@ export function BusinessTeamSheet({
                       </span>
                       <Badge variant="ai">{ROLE_LABELS[m.memberRole]}</Badge>
                     </div>
-                    <p className="truncate text-[11px] text-secondary">{m.email}</p>
+                    <p className="truncate text-[11px] text-secondary">
+                      {m.email}
+                      {m.phone ? ` · WhatsApp ${m.phone}` : ""}
+                    </p>
                   </div>
 
                   {m.userId !== currentUserId && (

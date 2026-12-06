@@ -49,6 +49,9 @@
 
 - **Rama `feat/b2b-followups-panel` (migración SQL ya aplicada en Supabase; lista para merge/deploy):**
   - **Bandeja de Seguimientos WhatsApp (`BusinessRemindersSheet.tsx` + `src/lib/b2bFollowups.ts`):** feed unificado tipo bandeja de salida con acción recomendada (**Pedir insumos** vs **Cobro / Abono** de facturas pendientes), 5 estilos rotativos de mensaje humano autocompletado y editable antes de abrir `wa.me`, seguimientos periódicos (`b2b_client_followups`), sugerencias deterministas `$0/mes` según historial + `business_type`, botón **Atendido** y acceso directo desde `Pedidos` y `Comercios`.
+- **Propietarias Insumos Fasano y canales WhatsApp duales:**
+  - Cuentas `owner` activas para **Rosa Fasano** (`0412-0156213`) y **Liset Fasano** (`0412-3036279`) vinculadas en `b2b_supplier_members` y visibles en `Equipo` (`BusinessTeamSheet.tsx`).
+  - Selector igualitario de canales WhatsApp (`BusinessWhatsappChannels.tsx`) en `/business` (cabecera, consulta por producto, carrito invitado y confirmación de pedido) mostrando ambas líneas sin jerarquía visual entre propietarias.
 
 ---
 

@@ -155,7 +155,7 @@ export default async function BusinessPanelPage() {
       .select("*")
       .eq("supplier_id", supplier.id)
       .order("next_due_date", { ascending: true }),
-    admin.from("users").select("id, full_name"),
+    admin.from("users").select("id, full_name, phone"),
     admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
     getLiveBcvRate(),
     getB2BRatePreference(),
@@ -304,11 +304,14 @@ export default async function BusinessPanelPage() {
     context.isAdmin || context.memberRecord?.member_role === "owner";
 
   const fullNameByUserId = new Map<string, string>();
+  const phoneByUserId = new Map<string, string>();
   for (const u of (userProfileRows ?? []) as Array<{
     id: string;
     full_name: string;
+    phone: string | null;
   }>) {
     fullNameByUserId.set(u.id, u.full_name);
+    if (u.phone) phoneByUserId.set(u.id, u.phone);
   }
 
   const emailByUserId = new Map<string, string>();
@@ -323,6 +326,7 @@ export default async function BusinessPanelPage() {
     userId: m.user_id,
     fullName: fullNameByUserId.get(m.user_id) ?? "Miembro",
     email: emailByUserId.get(m.user_id) ?? "",
+    phone: phoneByUserId.get(m.user_id) ?? null,
     memberRole: m.member_role,
   }));
 

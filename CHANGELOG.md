@@ -26,6 +26,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Ampliado `createB2BOrderAction` (`src/app/business/actions.ts`) para retornar el desglose `subtotalUsd`, `ivaAmountUsd` e `includesIva` hacia la confirmación y mensaje WhatsApp post-pedido.
 
 ### Added
+- **Suscrito Business (Cuentas de propietarias Insumos Fasano y canales WhatsApp duales):**
+  - Cuentas `owner` creadas y asociadas en Supabase para **Rosa Fasano** (`0412-0156213`) y **Liset Fasano** (`0412-3036279`), con visualización de su número WhatsApp en `Equipo` (`BusinessTeamSheet.tsx` + `src/app/business/panel/page.tsx`).
+  - Creado [`src/components/business/BusinessWhatsappChannels.tsx`](./src/components/business/BusinessWhatsappChannels.tsx) para mostrar ambos canales de WhatsApp con el mismo peso visual (sin jerarquía entre líneas) en `/business` (cabecera, consulta por producto, carrito invitado y confirmación de pedido).
 - **Suscrito Business (Fotos reales de productos y vista ampliada en catálogo):**
   - Creado [`src/components/business/ProductImageLightbox.tsx`](./src/components/business/ProductImageLightbox.tsx) para previsualizar en vista ampliada y clara la foto de cada producto al hacer clic/tap en su miniatura, mostrando presentación, categoría, descripción, precio USD/Bs. y controles rápidos de carrito.
   - Integradas las miniaturas interactivas con indicador de lupa (`ZoomIn`) en `/business` (`BusinessCatalogView.tsx`) y en la pestaña `Catálogo` de `/business/panel` (`BusinessPanelClient.tsx`).
