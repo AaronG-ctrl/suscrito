@@ -20,13 +20,14 @@ export function ModeSwitcher({
   businessHref = "/business",
   compact = false,
 }: ModeSwitcherProps) {
-  const paddingClass = compact ? "px-2 py-1 text-[11px]" : "px-2.5 py-1 text-xs";
+  const paddingClass = compact ? "px-2.5 py-1 text-[11px]" : "px-2.5 py-1 text-xs";
+  const iconVisibility = compact ? "hidden sm:block" : "";
 
   return (
     <div
       role="navigation"
       aria-label="Cambiar modalidad de Suscrito"
-      className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90"
+      className="inline-flex shrink-0 items-center rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90"
     >
       <Link
         href={hogarHref}
@@ -36,7 +37,7 @@ export function ModeSwitcher({
             : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
         }`}
       >
-        <Home className="h-3 w-3 shrink-0" />
+        <Home className={`h-3 w-3 shrink-0 ${iconVisibility}`} />
         <span>Hogar</span>
       </Link>
 
@@ -48,7 +49,7 @@ export function ModeSwitcher({
             : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
         }`}
       >
-        <Building2 className="h-3 w-3 shrink-0" />
+        <Building2 className={`h-3 w-3 shrink-0 ${iconVisibility}`} />
         <span>Business</span>
       </Link>
     </div>

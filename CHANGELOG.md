@@ -7,6 +7,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Added
+- **Suscrito Business (Sesión 4 — Tasa BCV Dólar/Euro y Panel del Proveedor):**
+  - Sincronización dual de **Tasa BCV Dólar ($)** y **Tasa BCV Euro (€)** en `src/lib/bcv.ts` y `system_config`, con selector `BCV $` ↔ `BCV €` en `/business`, checkout y `/business/panel`.
+  - Panel interactivo `/business/panel` (`BusinessPanelClient.tsx` + `panel/actions.ts`): gestión de estados de entrega, registro de abonos parciales/totales, registro de comercios, creación de pedidos en nombre del cliente, editor de precios/costos privados con margen `$`/`%` y subida de fotos vía `/api/business/product-image`.
 - **Suscrito Business (Sesión 3 — Carrito, Checkout Flexible y Repetir Pedido):**
   - Carrito persistente (`localStorage`) sobre el catálogo de `/business` con steppers táctiles, barra flotante de resumen y `BottomSheet` de checkout con selector fiscal (`Nota de entrega` vs. `Factura fiscal +16% IVA`) y modalidad de pago (`Contra entrega`, `A crédito / Abonos`, `Pago inmediato`).
   - Server Action `createB2BOrderAction` (`src/app/business/actions.ts`) con validación de precios en servidor, auto-registro/actualización en `b2b_clients`, PIN de entrega y snapshot privado de costos en `b2b_order_item_costs`.
@@ -16,6 +19,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 - **Suscrito Business (Sesión 1 — Fundación):** esquema en Supabase con 13 tablas `b2b_*` con RLS habilitado (costos y mayoristas aislados para el proveedor, entregas y cobranzas desacopladas, IVA opcional por pedido y abonos parciales de comercios y mayoristas) + seed inicial de **Insumos Fasano**.
 - Tipos y utilidades B2B (`src/types/business.ts`, `src/lib/business.ts`).
 - Switcher dual **Suscrito Hogar ↔ Suscrito Business** (`ModeSwitcher`, integrado en portada `WelcomeFlow`, `AppShell`, `middleware.ts` y `/login`) junto a `BusinessShell` y las rutas `/business`, `/business/cuenta` (estado de cuenta transparente del comercio) y `/business/panel` (tablero financiero del proveedor).
+
+### Fixed
+- Eliminado solapamiento en el header móvil de `BusinessShell.tsx` / `ModeSwitcher.tsx` y simplificada la densidad visual superior en `/business` y `/business/panel`.
 
 ## [1.0.0] - 2026-12-06
 

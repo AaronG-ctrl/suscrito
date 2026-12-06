@@ -29,6 +29,7 @@ import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import type { B2BRateCurrency } from "@/lib/bcv";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_PAYMENT_MODALITY_LABELS,
@@ -111,6 +112,8 @@ interface BusinessCatalogViewProps {
   supplierId: string;
   products: B2BProduct[];
   tasaBcv: number;
+  tasaBcvEur: number;
+  defaultRateCurrency?: B2BRateCurrency;
   ivaPct: number;
   whatsappPrimary: string | null;
   supplierName: string;
@@ -133,6 +136,8 @@ export function BusinessCatalogView({
   supplierId,
   products,
   tasaBcv,
+  tasaBcvEur,
+  defaultRateCurrency = "USD",
   ivaPct,
   whatsappPrimary,
   supplierName,
@@ -144,9 +149,16 @@ export function BusinessCatalogView({
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("TODOS");
+  const [rateCurrency, setRateCurrency] =
+    useState<B2BRateCurrency>(defaultRateCurrency);
   const [includesIva, setIncludesIva] = useState<boolean>(
     Boolean(initialClientData?.defaultRequiresIva)
   );
+  const activeRateBs = rateCurrency === "EUR" ? tasaBcvEur : tasaBcv;
+  const activeRateLabel =
+    rateCurrency === "EUR"
+      ? `BCV € Bs. ${tasaBcvEur.toFixed(2)}`
+      : `BCV $ Bs. ${tasaBcv.toFixed(2)}`;
   const [paymentModality, setPaymentModality] =
     useState<B2BPaymentModality>("CONTRA_ENTREGA");
 
@@ -292,7 +304,7 @@ export function BusinessCatalogView({
     );
     const ivaUsd = includesIva ? roundMoney(subtotalUsd * (ivaPct / 100)) : 0;
     const totalUsd = roundMoney(subtotalUsd + ivaUsd);
-    const totalBs = usdToBs(totalUsd, tasaBcv);
+    const totalBs = usdToBs(totalUsd, activeRateBs);
     return {
       itemsCount: cartLines.length,
       totalUnits,
@@ -301,7 +313,7 @@ export function BusinessCatalogView({
       totalUsd,
       totalBs,
     };
-  }, [cartLines, includesIva, ivaPct, tasaBcv]);
+  }, [cartLines, includesIva, ivaPct, activeRateBs]);
 
   const whatsappDigits = useMemo(() => {
     if (!whatsappPrimary) return null;
@@ -408,6 +420,7 @@ export function BusinessCatalogView({
       items: cartLines.map((l) => ({ productId: l.product.id, qty: l.qty })),
       includesIva,
       paymentModality,
+      rateCurrency,
       businessName,
       contactName,
       phone,
@@ -505,51 +518,63 @@ export function BusinessCatalogView({
           )}
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             role="group"
             aria-label="Modalidad fiscal de precios"
-            className="inline-flex w-full rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 sm:w-auto dark:border-slate-700 dark:bg-slate-800/90"
+            className="inline-flex rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90"
           >
             <button
               type="button"
               onClick={() => setIncludesIva(false)}
-              className={`touch-manipulation flex-1 rounded-[10px] px-3 py-1.5 text-xs transition-colors sm:flex-initial ${
+              className={`touch-manipulation rounded-[10px] px-2.5 py-1 text-[11px] transition-colors ${
                 !includesIva
                   ? "bg-mint font-bold text-ink shadow-sm"
                   : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
               }`}
             >
-              Nota de entrega (sin IVA)
+              Sin IVA
             </button>
             <button
               type="button"
               onClick={() => setIncludesIva(true)}
-              className={`touch-manipulation flex-1 rounded-[10px] px-3 py-1.5 text-xs transition-colors sm:flex-initial ${
+              className={`touch-manipulation rounded-[10px] px-2.5 py-1 text-[11px] transition-colors ${
                 includesIva
                   ? "bg-mint font-bold text-ink shadow-sm"
                   : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
               }`}
             >
-              Factura fiscal (+{ivaPct.toFixed(0)}% IVA)
+              +{ivaPct.toFixed(0)}% IVA
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-2 text-[11px] text-secondary sm:justify-end">
-            <span>
-              Tasa BCV:{" "}
-              <strong className="price text-ocean dark:text-slate-100">
-                Bs. {tasaBcv.toFixed(2)}
-              </strong>
-            </span>
-            <span>·</span>
-            <span>
-              Mostrando{" "}
-              <strong className="text-ocean dark:text-slate-100">
-                {filteredProducts.length}
-              </strong>{" "}
-              de {products.length}
-            </span>
+          <div
+            role="group"
+            aria-label="Seleccionar tasa BCV"
+            className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90"
+          >
+            <button
+              type="button"
+              onClick={() => setRateCurrency("USD")}
+              className={`touch-manipulation rounded-[10px] px-2.5 py-1 text-[11px] transition-colors ${
+                rateCurrency === "USD"
+                  ? "bg-mint font-bold text-ink shadow-sm"
+                  : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
+              }`}
+            >
+              BCV $ {tasaBcv.toFixed(2)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRateCurrency("EUR")}
+              className={`touch-manipulation rounded-[10px] px-2.5 py-1 text-[11px] transition-colors ${
+                rateCurrency === "EUR"
+                  ? "bg-mint font-bold text-ink shadow-sm"
+                  : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
+              }`}
+            >
+              BCV € {tasaBcvEur.toFixed(2)}
+            </button>
           </div>
         </div>
       </Card>
@@ -625,7 +650,7 @@ export function BusinessCatalogView({
             const displayUsd = includesIva
               ? roundMoney(baseUsd * (1 + ivaPct / 100))
               : roundMoney(baseUsd);
-            const displayBs = usdToBs(displayUsd, tasaBcv);
+            const displayBs = usdToBs(displayUsd, activeRateBs);
             const qtyInCart = cart[product.id] ?? 0;
             const waUrl = getSingleConsultUrl(product, displayUsd);
 
@@ -663,16 +688,13 @@ export function BusinessCatalogView({
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant="info">{product.presentation}</Badge>
-                      {product.sku && (
-                        <span className="font-mono text-[10px] text-secondary">
-                          {product.sku}
-                        </span>
-                      )}
                     </div>
 
-                    <p className="text-[11px] font-medium text-secondary">
-                      {product.category}
-                    </p>
+                    {selectedCategory === "TODOS" && (
+                      <p className="text-[11px] font-medium text-secondary">
+                        {product.category}
+                      </p>
+                    )}
 
                     {product.description && (
                       <p className="text-[11px] leading-snug text-secondary">
@@ -803,7 +825,7 @@ export function BusinessCatalogView({
         subtitle={
           submittedOrder
             ? `PIN de entrega: ${submittedOrder.deliveryPin}`
-            : `${supplierName} · Tasa BCV Bs. ${tasaBcv.toFixed(2)}`
+            : `${supplierName} · ${activeRateLabel}`
         }
       >
         {submittedOrder ? (

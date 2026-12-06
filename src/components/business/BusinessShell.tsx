@@ -19,11 +19,9 @@ interface BusinessShellProps {
 }
 
 export function BusinessShell({
-  supplierName,
   isAuthenticated,
   canManageSupplier,
   hogarHref,
-  userName,
   children,
 }: BusinessShellProps) {
   const pathname = usePathname();
@@ -38,21 +36,16 @@ export function BusinessShell({
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-appbg sm:block sm:h-auto sm:min-h-screen sm:overflow-visible sm:pb-24">
-      <header className="shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur sm:sticky sm:top-0 sm:z-30 dark:border-slate-800 dark:bg-[#090f1a]/95">
-        <div className="mx-auto flex h-[54px] max-w-2xl items-center justify-between gap-2 px-4 sm:h-16">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link href="/business" className="flex shrink-0 items-center gap-1.5">
-              <SuscritoLogo size="sm" variant="icon" />
-              <span className="text-base font-extrabold tracking-tight text-ocean dark:text-slate-100">
-                Suscrito
-              </span>
-            </Link>
-            <span className="rounded-full border border-mint/30 bg-mint/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-mint-hover dark:text-mint">
-              Business
+      <header className="shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur sm:sticky sm:top-0 sm:z-30 dark:border-slate-800 dark:bg-[#090f1a]/95">
+        <div className="mx-auto flex h-14 max-w-2xl items-center justify-between gap-2 px-4">
+          <Link href="/business" className="flex min-w-0 shrink-0 items-center gap-1.5">
+            <SuscritoLogo size="sm" variant="icon" />
+            <span className="text-sm font-extrabold tracking-tight text-ocean sm:text-base dark:text-slate-100">
+              Suscrito
             </span>
-          </div>
+          </Link>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <ModeSwitcher
               activeMode="business"
               hogarHref={hogarHref}
@@ -65,7 +58,7 @@ export function BusinessShell({
             ) : (
               <Link
                 href="/login?redirect=/business"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-mint px-2.5 text-xs font-bold text-ink transition-colors hover:bg-mint-hover"
+                className="inline-flex h-9 items-center gap-1 rounded-lg bg-mint px-2.5 text-xs font-bold text-ink transition-colors hover:bg-mint-hover"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>Entrar</span>
@@ -73,26 +66,15 @@ export function BusinessShell({
             )}
           </div>
         </div>
-
-        <div className="border-t border-slate-200/70 bg-appbg/80 px-4 py-1 dark:border-slate-800/80 dark:bg-slate-900/70">
-          <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 text-[11px] text-secondary dark:text-slate-400">
-            <span className="truncate font-semibold text-ocean dark:text-slate-200">
-              Proveedor: {supplierName}
-            </span>
-            {userName && (
-              <span className="hidden truncate sm:inline">{userName}</span>
-            )}
-          </div>
-        </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col overflow-y-auto px-4 py-4 sm:block sm:overflow-visible sm:py-6">
+      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col overflow-y-auto px-4 py-3.5 sm:block sm:overflow-visible sm:py-5">
         {children}
       </main>
 
       <nav
         aria-label="Navegación Suscrito Business"
-        className="shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:fixed sm:bottom-0 sm:left-0 sm:right-0 sm:z-30 sm:pb-0 dark:border-slate-800 dark:bg-[#090f1a]/95"
+        className="shrink-0 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:fixed sm:bottom-0 sm:left-0 sm:right-0 sm:z-30 sm:pb-0 dark:border-slate-800 dark:bg-[#090f1a]/95"
       >
         <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-2">
           {navItems.map((item) => {
