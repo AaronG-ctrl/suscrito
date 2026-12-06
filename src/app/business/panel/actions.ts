@@ -9,6 +9,7 @@ import type {
   B2BClient,
   B2BDeliveryStatus,
   B2BExpenseCategory,
+  B2BMemberRole,
   B2BPaymentMethod,
   B2BPaymentModality,
   B2BPaymentStatus,
@@ -868,6 +869,148 @@ export async function confirmB2BDeliveryByPinAction(payload: {
       updated_at: nowIso,
     })
     .eq("id", payload.orderId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+async function requireSupplierOwnerOrAdmin(supplierId: string) {
+  const context = await getUserB2BContext(supplierId);
+  if (!context.current) {
+    return { ok: false as const, error: "Debes iniciar sesión." };
+  }
+  const isOwner = context.memberRecord?.member_role === "owner";
+  if (!context.isAdmin && !isOwner) {
+    return {
+      ok: false as const,
+      error: "Solo administradores o propietarias pueden gestionar el equipo.",
+    };
+  }
+  return {
+    ok: true as const,
+    userId: context.current.userId,
+    admin: createAdminClient(),
+  };
+}
+
+export async function upsertB2BSupplierMemberAction(payload: {
+  supplierId: string;
+  fullName: string;
+  email: string;
+  password?: string;
+  memberRole: B2BMemberRole;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierOwnerOrAdmin(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const fullName = payload.fullName.trim();
+  const email = payload.email.trim().toLowerCase();
+  const password = payload.password ?? "";
+  const memberRole: B2BMemberRole =
+    payload.memberRole === "manager" || payload.memberRole === "driver"
+      ? payload.memberRole
+      : "owner";
+
+  if (!fullName || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, error: "Ingresa nombre completo y correo válido." };
+  }
+
+  const { data: usersPage, error: listErr } =
+    await access.admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+
+  if (listErr) {
+    return { ok: false, error: listErr.message };
+  }
+
+  const existingAuthUser = (usersPage?.users ?? []).find(
+    (u) => u.email?.toLowerCase() === email
+  );
+
+  let targetUserId: string;
+
+  if (existingAuthUser) {
+    targetUserId = existingAuthUser.id;
+  } else {
+    if (password.length < 6) {
+      return {
+        ok: false,
+        error:
+          "Para un usuario nuevo, ingresa una contraseña de al menos 6 caracteres.",
+      };
+    }
+
+    const { data: createdUser, error: createErr } =
+      await access.admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: fullName,
+          role: "cliente",
+          account_mode: "business_supplier",
+        },
+      });
+
+    if (createErr || !createdUser.user) {
+      return {
+        ok: false,
+        error: createErr?.message || "No se pudo crear el usuario.",
+      };
+    }
+    targetUserId = createdUser.user.id;
+  }
+
+  const { error: upsertErr } = await access.admin
+    .from("b2b_supplier_members")
+    .upsert(
+      {
+        supplier_id: payload.supplierId,
+        user_id: targetUserId,
+        member_role: memberRole,
+      },
+      { onConflict: "supplier_id,user_id" }
+    );
+
+  if (upsertErr) {
+    return { ok: false, error: upsertErr.message };
+  }
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+export async function removeB2BSupplierMemberAction(payload: {
+  supplierId: string;
+  memberId: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierOwnerOrAdmin(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const { data: targetMember } = await access.admin
+    .from("b2b_supplier_members")
+    .select("id, user_id")
+    .eq("id", payload.memberId)
+    .eq("supplier_id", payload.supplierId)
+    .maybeSingle<{ id: string; user_id: string }>();
+
+  if (!targetMember) {
+    return { ok: false, error: "Miembro no encontrado." };
+  }
+
+  if (targetMember.user_id === access.userId) {
+    return {
+      ok: false,
+      error: "No puedes revocar tu propio acceso desde aquí.",
+    };
+  }
+
+  const { error } = await access.admin
+    .from("b2b_supplier_members")
+    .delete()
+    .eq("id", payload.memberId)
     .eq("supplier_id", payload.supplierId);
 
   if (error) return { ok: false, error: error.message };

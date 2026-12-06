@@ -7,14 +7,9 @@ import { ArrowLeft, ArrowRight, Lock } from "lucide-react";
 import { SuscritoLogo } from "@/components/brand/SuscritoLogo";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { resolveAuthenticatedHomePath } from "@/lib/authRedirect";
 import { createClient } from "@/lib/supabase/client";
 import type { UserRole } from "@/types/database";
-
-function getRolePath(role: UserRole | string | undefined) {
-  if (role === "admin") return "/admin/dashboard";
-  if (role === "comprador") return "/comprador/dashboard";
-  return "/cliente/dashboard";
-}
 
 function LoginForm() {
   const router = useRouter();
@@ -66,7 +61,7 @@ function LoginForm() {
       const target =
         isSafeBusinessRedirect || isSafeRoleRedirect
           ? redirectParam!
-          : getRolePath(role);
+          : await resolveAuthenticatedHomePath(supabase, data.user.id, role);
 
       router.push(target);
       router.refresh();
@@ -135,7 +130,11 @@ function LoginForm() {
           <p className="text-center text-sm text-secondary dark:text-slate-400">
             ¿Nuevo en la zona?{" "}
             <Link
-              href="/registro"
+              href={
+                redirectParam?.startsWith("/business")
+                  ? "/business/registro"
+                  : "/registro"
+              }
               className="font-semibold text-ocean underline decoration-mint decoration-2 underline-offset-4 dark:text-slate-100"
             >
               Crea tu cuenta

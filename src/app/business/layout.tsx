@@ -21,9 +21,8 @@ export default async function BusinessLayout({
     <BusinessShell
       supplierName={supplier?.name ?? "Insumos Fasano"}
       isAuthenticated={Boolean(context.current)}
-      canManageSupplier={context.canManageSupplier}
+      isAdmin={context.isAdmin}
       hogarHref={hogarHref}
-      userName={context.current?.profile?.full_name ?? context.current?.email ?? null}
     >
       {children}
     </BusinessShell>

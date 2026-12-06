@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
@@ -9,6 +10,7 @@ import {
   ReceiptText,
   RotateCcw,
 } from "lucide-react";
+import { BusinessClientProfileButton } from "@/components/business/BusinessClientProfileButton";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import {
@@ -42,6 +44,10 @@ export default async function BusinessAccountPage() {
   const supplier = await getDefaultB2BSupplier();
   const context = await getUserB2BContext(supplier?.id ?? null);
 
+  if (context.isSupplierMember && !context.isAdmin) {
+    redirect("/business/panel");
+  }
+
   if (!context.current) {
     return (
       <Card padding="lg" className="space-y-4 text-center">
@@ -65,7 +71,7 @@ export default async function BusinessAccountPage() {
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
-            href="/registro"
+            href="/business/registro"
             className="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
           >
             Crear cuenta
@@ -145,32 +151,58 @@ export default async function BusinessAccountPage() {
               : `Cuenta conectada con ${supplier?.name ?? "Insumos Fasano"}`}
           </p>
         </div>
-        {client && (
-          <Badge variant={totalPendingUsd > 0 ? "warning" : "success"}>
-            {totalPendingUsd > 0 ? "Saldo pendiente" : "Al día"}
-          </Badge>
-        )}
+        <div className="flex items-center gap-2">
+          <BusinessClientProfileButton
+            initialData={{
+              businessName:
+                client?.business_name ?? context.current.profile?.full_name ?? "",
+              contactName:
+                client?.contact_name ?? context.current.profile?.full_name ?? "",
+              phone: client?.phone ?? context.current.profile?.phone ?? "",
+              rif: client?.rif ?? "",
+              address: client?.address ?? context.current.profile?.address ?? "",
+              defaultRequiresIva: Boolean(client?.default_requires_iva),
+            }}
+            buttonLabel={client ? "Mis datos" : "Completar ficha"}
+          />
+          {client && (
+            <Badge variant={totalPendingUsd > 0 ? "warning" : "success"}>
+              {totalPendingUsd > 0 ? "Saldo pendiente" : "Al día"}
+            </Badge>
+          )}
+        </div>
       </div>
 
       {!client ? (
         <Card padding="lg" className="space-y-3">
           <div className="flex items-center gap-2 text-ocean dark:text-slate-100">
             <ReceiptText className="h-5 w-5 text-mint-hover dark:text-mint" />
-            <h2 className="text-base font-bold">Tu comercio aún no está vinculado</h2>
+            <h2 className="text-base font-bold">Personaliza los datos de tu comercio</h2>
           </div>
           <p className="text-sm leading-relaxed text-secondary">
-            Todavía no tienes una ficha de comercio asociada a tu usuario con{" "}
+            Completa tu ficha rápida con{" "}
             <strong className="text-ocean dark:text-slate-100">
               {supplier?.name ?? "Insumos Fasano"}
-            </strong>
-            . Escríbenos por WhatsApp ({supplier?.whatsapp_primary ?? "0412-0156213"}) para vincular tu negocio y ver aquí tus pedidos y saldo en tiempo real.
+            </strong>{" "}
+            para ver tus pedidos y saldo en tiempo real, o haz tu primer pedido directo en el catálogo.
           </p>
-          <div className="pt-1">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <BusinessClientProfileButton
+              initialData={{
+                businessName: context.current.profile?.full_name ?? "",
+                contactName: context.current.profile?.full_name ?? "",
+                phone: context.current.profile?.phone ?? "",
+                rif: "",
+                address: context.current.profile?.address ?? "",
+                defaultRequiresIva: false,
+              }}
+              buttonLabel="Completar datos de mi comercio"
+            />
             <Link
               href="/business"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-mint px-4 text-xs font-bold text-ink hover:bg-mint-hover"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-mint px-3 text-xs font-bold text-ink hover:bg-mint-hover"
             >
-              Volver al catálogo
+              Ir al catálogo
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>

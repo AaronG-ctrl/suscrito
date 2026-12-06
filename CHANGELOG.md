@@ -7,6 +7,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Added
+- **Suscrito Business (Sesión 7 — Acceso Proveedor Insumos Fasano, Registro Rápido y Vistas Aisladas Admin):**
+  - Registro ultra-rápido de comercios en `/business/registro` (4 campos mínimos, vinculado automáticamente a Insumos Fasano y heredando historial por teléfono si existe) + edición de datos propios en `/business/cuenta` (`BusinessClientProfileButton.tsx`).
+  - Gestión de equipo proveedor (`BusinessTeamSheet.tsx` + botón `Equipo` en `/business/panel`) para crear o vincular cuentas de Insumos Fasano (`upsertB2BSupplierMemberAction`, `removeB2BSupplierMemberAction`).
+  - Separación estricta de vistas en `BusinessShell.tsx` (selector `Insumos Fasano` ↔ `Negocio cliente` exclusivo para `admin`, sin mezclar barras inferiores) y redirección inteligente post-login en `src/lib/authRedirect.ts`, `middleware.ts`, `/auth/callback` y `/login`.
 - **Suscrito Business (Sesión 6 — Despacho GPS Interno y Recordatorios B2B):**
   - Integración de navegación GPS 100% interna en `/business/panel` (`BusinessGpsDispatch.tsx`): selector de pin con `AddressMapPicker`, navegación giro a giro con `DriverNavigationOverlay` y cierre de entrega validado por PIN (`updateB2BClientAddressAction`, `confirmB2BDeliveryByPinAction`).
   - Hoja de recordatorios inteligentes por WhatsApp (`BusinessRemindersSheet.tsx`) para **Cobranza** (saldos pendientes/vencidos con desglose USD/Bs) y **Reposición** (comercios ≥ 10 días sin pedido).

@@ -1,18 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getRoleHomePath, resolveAuthenticatedHomePath } from "@/lib/authRedirect";
 import type { UserRole } from "@/types/database";
-
-function getRoleHome(role: string | null | undefined): string {
-  switch (role) {
-    case "admin":
-      return "/admin/dashboard";
-    case "comprador":
-      return "/comprador/dashboard";
-    case "cliente":
-    default:
-      return "/cliente/dashboard";
-  }
-}
 
 const PROTECTED_PREFIXES: Array<{ prefix: string; role: UserRole }> = [
   { prefix: "/cliente", role: "cliente" },
@@ -74,14 +63,18 @@ export async function middleware(request: NextRequest) {
 
     if (isAuthPage) {
       const homeUrl = request.nextUrl.clone();
-      homeUrl.pathname = getRoleHome(role);
+      homeUrl.pathname = await resolveAuthenticatedHomePath(
+        supabase,
+        user.id,
+        role
+      );
       homeUrl.search = "";
       return NextResponse.redirect(homeUrl);
     }
 
     if (matchedProtected && role !== matchedProtected.role && role !== "admin") {
       const homeUrl = request.nextUrl.clone();
-      homeUrl.pathname = getRoleHome(role);
+      homeUrl.pathname = getRoleHomePath(role);
       homeUrl.search = "";
       return NextResponse.redirect(homeUrl);
     }

@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Search,
   TrendingUp,
+  UserCog,
   Users,
 } from "lucide-react";
 import {
@@ -36,6 +37,10 @@ import {
   type B2BPinTarget,
 } from "@/components/business/BusinessGpsDispatch";
 import { BusinessRemindersSheet } from "@/components/business/BusinessRemindersSheet";
+import {
+  BusinessTeamSheet,
+  type TeamMemberRow,
+} from "@/components/business/BusinessTeamSheet";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -109,6 +114,9 @@ interface BusinessPanelClientProps {
   tasaBcvUsd: number;
   tasaBcvEur: number;
   initialRateMode: B2BRateCurrency;
+  teamMembers: TeamMemberRow[];
+  currentUserId: string;
+  canManageTeam: boolean;
 }
 
 type PanelTab = "pedidos" | "comercios" | "catalogo" | "finanzas";
@@ -156,9 +164,13 @@ export function BusinessPanelClient({
   tasaBcvUsd,
   tasaBcvEur,
   initialRateMode,
+  teamMembers,
+  currentUserId,
+  canManageTeam,
 }: BusinessPanelClientProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<PanelTab>("pedidos");
+  const [teamOpen, setTeamOpen] = useState(false);
   const [rateMode, setRateMode] = useState<B2BRateCurrency>(initialRateMode);
   const [liveUsd, setLiveUsd] = useState(tasaBcvUsd);
   const [liveEur, setLiveEur] = useState(tasaBcvEur);
@@ -677,11 +689,24 @@ export function BusinessPanelClient({
         onChange={handleFileSelected}
       />
 
-      {/* Cabecera minimalista + selector tasa BCV inline */}
+      {/* Cabecera minimalista + selector tasa BCV inline + Equipo */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-extrabold text-ocean sm:text-xl dark:text-slate-100">
-          Panel · {supplier.name}
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-extrabold text-ocean sm:text-xl dark:text-slate-100">
+            Panel · {supplier.name}
+          </h1>
+          {canManageTeam && (
+            <button
+              type="button"
+              onClick={() => setTeamOpen(true)}
+              title="Usuarios de Insumos Fasano"
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              <UserCog className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+              <span className="hidden sm:inline">Equipo</span>
+            </button>
+          )}
+        </div>
 
         <div className="flex items-center gap-1.5">
           <div className="inline-flex rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90">
@@ -1821,6 +1846,17 @@ export function BusinessPanelClient({
         tasaBcvEur={liveEur}
         rateMode={rateMode}
       />
+
+      {canManageTeam && (
+        <BusinessTeamSheet
+          open={teamOpen}
+          onClose={() => setTeamOpen(false)}
+          supplierId={supplier.id}
+          supplierName={supplier.name}
+          currentUserId={currentUserId}
+          members={teamMembers}
+        />
+      )}
     </div>
   );
 }

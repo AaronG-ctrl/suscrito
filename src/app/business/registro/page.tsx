@@ -1,0 +1,143 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Store } from "lucide-react";
+import { registerB2BClientAction } from "@/app/business/actions";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
+import { createClient } from "@/lib/supabase/client";
+
+export default function BusinessRegisterPage() {
+  const router = useRouter();
+  const [businessName, setBusinessName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (loading) return;
+    setError(null);
+    setLoading(true);
+
+    try {
+      const res = await registerB2BClientAction({
+        businessName,
+        phone,
+        email,
+        password,
+      });
+
+      if (!res.ok) {
+        setError(res.error || "No se pudo completar el registro.");
+        setLoading(false);
+        return;
+      }
+
+      const supabase = createClient();
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+
+      if (signInErr) {
+        router.push("/login?redirect=/business");
+        return;
+      }
+
+      router.push("/business");
+      router.refresh();
+    } catch {
+      setError("Ocurrió un error inesperado. Intenta de nuevo.");
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-md py-2">
+      <Card padding="lg" className="space-y-5">
+        <div className="space-y-1.5">
+          <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-mint/15 text-mint-hover dark:text-mint">
+            <Store className="h-5 w-5" />
+          </div>
+          <h1 className="text-xl font-extrabold tracking-tight text-ocean dark:text-slate-50">
+            Registra tu comercio
+          </h1>
+          <p className="text-xs leading-relaxed text-secondary">
+            Solo 4 datos para pedir directo a Insumos Fasano y ver tu estado de cuenta en tiempo real.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <Input
+            label="Nombre del comercio"
+            name="business_name"
+            placeholder="Ej. Café El Ávila / Pizzería Roma"
+            value={businessName}
+            onChange={(e) => setBusinessName(e.target.value)}
+            required
+          />
+
+          <Input
+            label="WhatsApp"
+            name="phone"
+            type="tel"
+            placeholder="Ej. 0414-1234567"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            required
+          />
+
+          <Input
+            label="Correo electrónico"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="pedidos@tucomercio.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+
+          <Input
+            label="Contraseña"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Mínimo 6 caracteres"
+            minLength={6}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+              {error}
+            </div>
+          )}
+
+          <Button type="submit" variant="primary" size="lg" fullWidth disabled={loading}>
+            {loading ? "Creando cuenta..." : "Entrar al catálogo"}
+            {!loading && <ArrowRight className="h-4 w-4" />}
+          </Button>
+        </form>
+
+        <p className="text-center text-xs text-secondary">
+          ¿Ya tienes cuenta?{" "}
+          <Link
+            href="/login?redirect=/business"
+            className="font-semibold text-ocean underline decoration-mint decoration-2 underline-offset-4 dark:text-slate-100"
+          >
+            Iniciar sesión
+          </Link>
+        </p>
+      </Card>
+    </div>
+  );
+}

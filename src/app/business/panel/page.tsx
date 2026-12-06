@@ -6,6 +6,7 @@ import {
   type PanelOrderRow,
   type PanelProductRow,
 } from "@/components/business/BusinessPanelClient";
+import type { TeamMemberRow } from "@/components/business/BusinessTeamSheet";
 import { Card } from "@/components/ui/Card";
 import { getB2BRatePreference, getLiveBcvRate } from "@/lib/bcv";
 import {
@@ -23,6 +24,7 @@ import type {
   B2BOrderItem,
   B2BProduct,
   B2BProductCost,
+  B2BSupplierMember,
   B2BWholesaler,
   B2BWholesalerPayment,
   B2BWholesalerPurchase,
@@ -79,6 +81,9 @@ export default async function BusinessPanelPage() {
     { data: wholesalerPaymentRows },
     { data: expenseRows },
     { data: orderItemCostRows },
+    { data: memberRows },
+    { data: userProfileRows },
+    authUsersPage,
     bcv,
     rateMode,
   ] = await Promise.all([
@@ -138,6 +143,13 @@ export default async function BusinessPanelPage() {
       .from("b2b_order_item_costs")
       .select("order_item_id, line_cost_usd")
       .eq("supplier_id", supplier.id),
+    admin
+      .from("b2b_supplier_members")
+      .select("*")
+      .eq("supplier_id", supplier.id)
+      .order("created_at", { ascending: true }),
+    admin.from("users").select("id, full_name"),
+    admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
     getLiveBcvRate(),
     getB2BRatePreference(),
   ]);
@@ -281,6 +293,32 @@ export default async function BusinessPanelPage() {
     purchasesCount: purchases.length,
   };
 
+  const canManageTeam =
+    context.isAdmin || context.memberRecord?.member_role === "owner";
+
+  const fullNameByUserId = new Map<string, string>();
+  for (const u of (userProfileRows ?? []) as Array<{
+    id: string;
+    full_name: string;
+  }>) {
+    fullNameByUserId.set(u.id, u.full_name);
+  }
+
+  const emailByUserId = new Map<string, string>();
+  for (const au of authUsersPage?.data?.users ?? []) {
+    if (au.email) emailByUserId.set(au.id, au.email);
+  }
+
+  const teamMembers: TeamMemberRow[] = (
+    (memberRows ?? []) as B2BSupplierMember[]
+  ).map((m) => ({
+    id: m.id,
+    userId: m.user_id,
+    fullName: fullNameByUserId.get(m.user_id) ?? "Miembro",
+    email: emailByUserId.get(m.user_id) ?? "",
+    memberRole: m.member_role,
+  }));
+
   return (
     <BusinessPanelClient
       supplier={supplier}
@@ -296,6 +334,9 @@ export default async function BusinessPanelPage() {
       tasaBcvUsd={bcv.tasaBcv}
       tasaBcvEur={bcv.tasaBcvEur}
       initialRateMode={rateMode}
+      teamMembers={teamMembers}
+      currentUserId={context.current?.userId ?? ""}
+      canManageTeam={canManageTeam}
     />
   );
 }
