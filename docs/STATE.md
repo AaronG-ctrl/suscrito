@@ -2,7 +2,7 @@
 
 > **Última actualización:** 2026-12-06  
 > **Versión estable:** `v1.0.0` (rama `main`, tag `v1.0.0`)  
-> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_HdU9GVr67gpm5S3v56gMUyg6dh5D` — Suscrito Hogar `v1.0.0` + Suscrito Business completo: Sesiones 1–7 + persistencia de sesión)  
+> **Producción en vivo:** https://suscrito-omega.vercel.app (Suscrito Hogar `v1.0.0` + Suscrito Business completo: Sesiones 1–8 + persistencia de sesión)  
 > **Supabase:** `tqtoukpnlgztcttrxcsh` (22 tablas en `public`: 9 Hogar + 13 `b2b_*`, todas con RLS activo)
 
 ---
@@ -37,7 +37,7 @@
   - **Acceso de equipo proveedor (`BusinessTeamSheet.tsx`):** creación/vinculación de cuentas de **Insumos Fasano** (`upsertB2BSupplierMemberAction`, `removeB2BSupplierMemberAction`) desde el botón **Equipo** en `/business/panel`.
   - **Vistas estrictamente aisladas para Admin y redirección inteligente:** selector **`Insumos Fasano` ↔ `Negocio cliente`** solo para `admin` en `BusinessShell.tsx` (sin mezclar barras inferiores), redirección automática de miembros proveedores a `/business/panel` y de comercios a `/business` (`src/lib/authRedirect.ts`).
 
-- **Sesión 8 (en rama `feat/b2b-whatsapp-invite-onboarding`, pendiente de aprobación y merge):**
+- **Sesión 8 (integrada y en vivo en `main`):**
   - **Registro prellenado (`/business/registro`):** soporte de parámetros `?name=...&phone=...` (`Suspense` + `useSearchParams`), aviso breve de vinculación automática con Insumos Fasano y foco directo en el correo para completar en 2 campos.
   - **Invitación 1-clic y estado de cuenta (`/business/panel` -> `Comercios`):** badges `Cuenta activa` / `Sin cuenta` según `client.user_id`, botón **Invitar** por WhatsApp (`wa.me`) con enlace prellenado (`window.location.origin`), botón rápido para copiar el enlace prellenado y acción superior **Copiar link de registro** + compartir por WhatsApp.
   - **Micro-mejoras B2B:** `BusinessShell.tsx` enlaza directo a `/business/panel` en `ModeSwitcher` cuando `isAdmin || isSupplierView`; `createB2BOrderAction` y `updateOwnB2BClientProfileAction` (`src/app/business/actions.ts`) vinculan filas existentes sin `user_id` por teléfono normalizado para evitar duplicados.
