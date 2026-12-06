@@ -7,6 +7,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Added
+- **Suscrito Business (Sesión 6 — Despacho GPS Interno y Recordatorios B2B):**
+  - Integración de navegación GPS 100% interna en `/business/panel` (`BusinessGpsDispatch.tsx`): selector de pin con `AddressMapPicker`, navegación giro a giro con `DriverNavigationOverlay` y cierre de entrega validado por PIN (`updateB2BClientAddressAction`, `confirmB2BDeliveryByPinAction`).
+  - Hoja de recordatorios inteligentes por WhatsApp (`BusinessRemindersSheet.tsx`) para **Cobranza** (saldos pendientes/vencidos con desglose USD/Bs) y **Reposición** (comercios ≥ 10 días sin pedido).
 - **Suscrito Business (Sesión 5 — Mayoristas, Gastos y Rentabilidad Mensual):**
   - Módulo financiero `BusinessFinancesTab.tsx` y Server Actions en `src/app/business/panel/actions.ts` para alta de mayoristas (`b2b_wholesalers`), compras/retiros (`b2b_wholesaler_purchases`), abonos por nota puntual o saldo acumulado (`b2b_wholesaler_payments` en BCV `$`/`€`) y gastos operativos (`b2b_expenses`).
   - Tablero mensual de rentabilidad en `/business/panel` (selector por mes `YYYY-MM`, ventas vs. cobrado, costos de mayoristas, gastos operativos, utilidad neta, % de margen, caja libre real y top 5 comercios/productos).

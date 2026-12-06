@@ -788,3 +788,90 @@ export async function deleteB2BExpenseAction(payload: {
   revalidateAllBusinessRoutes();
   return { ok: true };
 }
+
+export async function updateB2BClientAddressAction(payload: {
+  supplierId: string;
+  clientId: string;
+  address: string;
+  orderId?: string | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const address = payload.address.trim();
+  if (!address) {
+    return { ok: false, error: "La dirección y el pin GPS no pueden estar vacíos." };
+  }
+
+  const { error: clientErr } = await access.admin
+    .from("b2b_clients")
+    .update({ address })
+    .eq("id", payload.clientId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (clientErr) return { ok: false, error: clientErr.message };
+
+  if (payload.orderId) {
+    const { error: orderErr } = await access.admin
+      .from("b2b_orders")
+      .update({
+        delivery_address: address,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", payload.orderId)
+      .eq("supplier_id", payload.supplierId);
+
+    if (orderErr) return { ok: false, error: orderErr.message };
+  }
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+export async function confirmB2BDeliveryByPinAction(payload: {
+  supplierId: string;
+  orderId: string;
+  pin: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const cleanPin = payload.pin.trim();
+  if (!cleanPin) {
+    return { ok: false, error: "Ingresa el PIN de 4 dígitos del comercio." };
+  }
+
+  const { data: order } = await access.admin
+    .from("b2b_orders")
+    .select("id, delivery_pin, delivery_status")
+    .eq("id", payload.orderId)
+    .eq("supplier_id", payload.supplierId)
+    .maybeSingle<{ id: string; delivery_pin: string; delivery_status: string }>();
+
+  if (!order) {
+    return { ok: false, error: "Pedido no encontrado." };
+  }
+
+  if (order.delivery_pin !== cleanPin) {
+    return {
+      ok: false,
+      error: "PIN incorrecto. Verifica el código con el comercio.",
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { error } = await access.admin
+    .from("b2b_orders")
+    .update({
+      delivery_status: "ENTREGADO",
+      delivered_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq("id", payload.orderId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
