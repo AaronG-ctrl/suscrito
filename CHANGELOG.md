@@ -14,6 +14,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Agregados `B2BPublicProduct`, `isB2BOrderBillable` (`src/types/business.ts`), `getSupplierWhatsappChannels` (`src/lib/business.ts`) y `buildB2BQuoteWhatsappText` (`src/lib/b2bWhatsapp.ts`).
 
 ### Changed
+- **Tarjetas del catálogo B2B (`src/components/business/BusinessCatalogView.tsx`):**
+  - Eliminada la etiqueta `"Precio por cotizar"` en el pie de cada tarjeta de producto y alineados los botones de acción a la derecha (`justify-end`), manteniendo únicamente el aviso superior del catálogo.
 - **Catálogo B2B con precios ocultos para clientes (`src/app/business/page.tsx`, `src/components/business/BusinessCatalogView.tsx`, `src/app/business/actions.ts`):**
   - Excluido `sale_price_usd` de la consulta del catálogo cliente y ocultados todos los montos en tarjetas, vista ampliada (`ProductImageLightbox`), barra flotante, checkout y mensajes WhatsApp; los pedidos enviados desde `/business` ahora nacen como solicitudes en estado `POR_COTIZAR`.
   - Actualizados saldos, KPIs, filtros y seguimientos en `/business/cuenta`, `/business/panel`, `BusinessFinancesTab.tsx` y `b2bFollowups.ts` para excluir `POR_COTIZAR` y `COTIZADO` mediante `isB2BOrderBillable`.

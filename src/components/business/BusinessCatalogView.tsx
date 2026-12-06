@@ -806,11 +806,7 @@ export function BusinessCatalogView({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
-                  <span className="text-[11px] font-medium text-secondary">
-                    Precio por cotizar
-                  </span>
-
+                <div className="flex items-center justify-end gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
                   <div className="flex items-center gap-1.5">
                     {whatsappChannels.length > 0 && qtyInCart === 0 && (
                       <button
