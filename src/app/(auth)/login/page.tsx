@@ -54,9 +54,18 @@ function LoginForm() {
         profile?.role ??
         ((data.user.user_metadata?.role as UserRole | undefined) || "cliente");
 
+      const isSafeBusinessRedirect =
+        Boolean(redirectParam) &&
+        redirectParam!.startsWith("/business") &&
+        !redirectParam!.startsWith("//");
+      const isSafeRoleRedirect =
+        Boolean(redirectParam) &&
+        redirectParam!.startsWith(`/${role}`) &&
+        !redirectParam!.startsWith("//");
+
       const target =
-        redirectParam && redirectParam.startsWith(`/${role}`)
-          ? redirectParam
+        isSafeBusinessRedirect || isSafeRoleRedirect
+          ? redirectParam!
           : getRolePath(role);
 
       router.push(target);

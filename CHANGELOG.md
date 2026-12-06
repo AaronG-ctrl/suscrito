@@ -6,6 +6,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Added
+- **Suscrito Business (Sesión 1 — Fundación):** esquema en Supabase con 13 tablas `b2b_*` con RLS habilitado (costos y mayoristas aislados para el proveedor, entregas y cobranzas desacopladas, IVA opcional por pedido y abonos parciales de comercios y mayoristas) + seed inicial de **Insumos Fasano**.
+- Tipos y utilidades B2B (`src/types/business.ts`, `src/lib/business.ts`).
+- Switcher dual **Suscrito Hogar ↔ Suscrito Business** (`ModeSwitcher`, integrado en portada `WelcomeFlow`, `AppShell`, `middleware.ts` y `/login`) junto a `BusinessShell` y las rutas `/business`, `/business/cuenta` (estado de cuenta transparente del comercio) y `/business/panel` (tablero financiero del proveedor).
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

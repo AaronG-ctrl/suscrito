@@ -1,0 +1,277 @@
+import type { BadgeVariant } from "@/components/ui/Badge";
+
+export type B2BMemberRole = "owner" | "manager" | "driver";
+
+export type B2BDeliveryStatus =
+  | "RECIBIDO"
+  | "PREPARANDO"
+  | "EN_RUTA"
+  | "ENTREGADO"
+  | "CANCELADO";
+
+export type B2BPaymentStatus =
+  | "POR_COBRAR"
+  | "ABONADO"
+  | "PAGADO"
+  | "ANULADO";
+
+export type B2BPaymentModality =
+  | "INMEDIATO"
+  | "CONTRA_ENTREGA"
+  | "CREDITO";
+
+export type B2BDocumentType = "NOTA_ENTREGA" | "FACTURA_FISCAL";
+
+export type B2BPaymentMethod =
+  | "PAGO_MOVIL"
+  | "TRANSFERENCIA"
+  | "ZELLE"
+  | "BINANCE"
+  | "EFECTIVO_USD"
+  | "EFECTIVO_BS"
+  | "OTRO";
+
+export type B2BClientPaymentStatus = "EN_REVISION" | "VERIFICADO" | "RECHAZADO";
+
+export type B2BWholesalerPurchaseStatus = "POR_PAGAR" | "ABONADO" | "PAGADO";
+
+export type B2BExpenseCategory =
+  | "TRANSPORTE"
+  | "EMPAQUE"
+  | "MERMA_CAMBIO"
+  | "COMISION"
+  | "OTRO";
+
+export interface B2BSupplier {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  contact_name: string | null;
+  whatsapp_primary: string | null;
+  whatsapp_secondary: string | null;
+  city: string;
+  schedule_text: string | null;
+  default_iva_pct: number;
+  active: boolean;
+  created_at: string;
+}
+
+export interface B2BSupplierMember {
+  id: string;
+  supplier_id: string;
+  user_id: string;
+  member_role: B2BMemberRole;
+  created_at: string;
+}
+
+export interface B2BWholesaler {
+  id: string;
+  supplier_id: string;
+  name: string;
+  phone: string | null;
+  location: string | null;
+  notes: string | null;
+  active: boolean;
+  created_at: string;
+}
+
+export interface B2BProduct {
+  id: string;
+  supplier_id: string;
+  sku: string | null;
+  name: string;
+  category: string;
+  presentation: string;
+  description: string | null;
+  image_url: string | null;
+  sale_price_usd: number;
+  sort_order: number;
+  in_stock: boolean;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface B2BProductCost {
+  product_id: string;
+  supplier_id: string;
+  cost_price_usd: number;
+  default_wholesaler_id: string | null;
+  notes: string | null;
+  updated_at: string;
+}
+
+export interface B2BClient {
+  id: string;
+  supplier_id: string;
+  user_id: string | null;
+  business_name: string;
+  contact_name: string | null;
+  phone: string | null;
+  rif: string | null;
+  address: string | null;
+  zone: string | null;
+  default_requires_iva: boolean;
+  credit_limit_usd: number | null;
+  payment_terms_days: number;
+  notes: string | null;
+  active: boolean;
+  created_at: string;
+}
+
+export interface B2BOrder {
+  id: string;
+  order_number: number;
+  supplier_id: string;
+  client_id: string;
+  created_by_user_id: string | null;
+  delivery_status: B2BDeliveryStatus;
+  payment_status: B2BPaymentStatus;
+  payment_modality: B2BPaymentModality;
+  document_type: B2BDocumentType;
+  includes_iva: boolean;
+  iva_pct: number;
+  subtotal_usd: number;
+  iva_amount_usd: number;
+  total_usd: number;
+  paid_usd: number;
+  exchange_rate_bs: number | null;
+  delivery_address: string | null;
+  delivery_pin: string;
+  due_date: string | null;
+  delivered_at: string | null;
+  route_id: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface B2BOrderItem {
+  id: string;
+  order_id: string;
+  product_id: string | null;
+  product_name: string;
+  presentation: string;
+  qty: number;
+  unit_price_usd: number;
+  line_total_usd: number;
+  created_at: string;
+}
+
+export interface B2BOrderItemCost {
+  order_item_id: string;
+  supplier_id: string;
+  wholesaler_id: string | null;
+  unit_cost_usd: number;
+  line_cost_usd: number;
+  created_at: string;
+}
+
+export interface B2BClientPayment {
+  id: string;
+  supplier_id: string;
+  client_id: string;
+  order_id: string | null;
+  amount_usd: number;
+  amount_bs: number | null;
+  exchange_rate_bs: number | null;
+  payment_method: B2BPaymentMethod;
+  reference: string | null;
+  proof_url: string | null;
+  status: B2BClientPaymentStatus;
+  paid_at: string;
+  recorded_by_user_id: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface B2BWholesalerPurchase {
+  id: string;
+  supplier_id: string;
+  wholesaler_id: string;
+  order_id: string | null;
+  reference_code: string | null;
+  total_usd: number;
+  paid_usd: number;
+  status: B2BWholesalerPurchaseStatus;
+  receipt_url: string | null;
+  purchased_at: string;
+  due_date: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface B2BWholesalerPayment {
+  id: string;
+  supplier_id: string;
+  wholesaler_id: string;
+  purchase_id: string | null;
+  amount_usd: number;
+  amount_bs: number | null;
+  exchange_rate_bs: number | null;
+  payment_method: B2BPaymentMethod;
+  reference: string | null;
+  proof_url: string | null;
+  paid_at: string;
+  recorded_by_user_id: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface B2BExpense {
+  id: string;
+  supplier_id: string;
+  category: B2BExpenseCategory;
+  description: string;
+  amount_usd: number;
+  incurred_at: string;
+  order_id: string | null;
+  recorded_by_user_id: string | null;
+  created_at: string;
+}
+
+export const B2B_DELIVERY_STATUS_META: Record<
+  B2BDeliveryStatus,
+  { label: string; variant: BadgeVariant }
+> = {
+  RECIBIDO: { label: "Recibido", variant: "neutral" },
+  PREPARANDO: { label: "Preparando", variant: "info" },
+  EN_RUTA: { label: "En ruta", variant: "ai" },
+  ENTREGADO: { label: "Entregado", variant: "success" },
+  CANCELADO: { label: "Cancelado", variant: "danger" },
+};
+
+export const B2B_PAYMENT_STATUS_META: Record<
+  B2BPaymentStatus,
+  { label: string; variant: BadgeVariant }
+> = {
+  POR_COBRAR: { label: "Por cobrar", variant: "warning" },
+  ABONADO: { label: "Abonado parcial", variant: "info" },
+  PAGADO: { label: "Pagado", variant: "success" },
+  ANULADO: { label: "Anulado", variant: "danger" },
+};
+
+export const B2B_PAYMENT_MODALITY_LABELS: Record<B2BPaymentModality, string> = {
+  INMEDIATO: "Pago inmediato",
+  CONTRA_ENTREGA: "Contra entrega",
+  CREDITO: "A crédito / Abonos",
+};
+
+export const B2B_PAYMENT_METHOD_LABELS: Record<B2BPaymentMethod, string> = {
+  PAGO_MOVIL: "Pago Móvil",
+  TRANSFERENCIA: "Transferencia",
+  ZELLE: "Zelle",
+  BINANCE: "Binance",
+  EFECTIVO_USD: "Efectivo USD",
+  EFECTIVO_BS: "Efectivo Bs",
+  OTRO: "Otro",
+};
+
+export const B2B_EXPENSE_CATEGORY_LABELS: Record<B2BExpenseCategory, string> = {
+  TRANSPORTE: "Transporte / Gasolina",
+  EMPAQUE: "Empaque / Embalaje",
+  MERMA_CAMBIO: "Merma o cambio",
+  COMISION: "Comisión",
+  OTRO: "Otro gasto",
+};

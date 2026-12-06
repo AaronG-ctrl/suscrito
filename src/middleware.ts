@@ -50,9 +50,11 @@ export async function middleware(request: NextRequest) {
   const matchedProtected = PROTECTED_PREFIXES.find((item) =>
     pathname === item.prefix || pathname.startsWith(`${item.prefix}/`)
   );
+  const isProtectedBusinessPanel =
+    pathname === "/business/panel" || pathname.startsWith("/business/panel/");
   const isAuthPage = pathname === "/login" || pathname === "/registro";
 
-  if (!user && matchedProtected) {
+  if (!user && (matchedProtected || isProtectedBusinessPanel)) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("redirect", pathname);
