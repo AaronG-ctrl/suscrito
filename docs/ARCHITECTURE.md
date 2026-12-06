@@ -12,7 +12,7 @@ Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas
 | `/cliente/*` | `cliente` (o `admin`) | Dashboard de suscripción, onboarding IA (`onboarding`), pago y comprobante (`pagar/[id]`). |
 | `/comprador/*` | `comprador` (o `admin`) | Dashboard del comprador, billetera (`billetera`), compra en ruta (`ruta/[id]/comprar`) y reparto con GPS (`ruta/[id]/reparto`). |
 | `/admin/*` | `admin` | Panel operativo (`dashboard`) y simulador GPS de extremo a extremo (`gps-demo`). |
-| `/business`, `/business/cuenta` | Público / Comercio | Modalidad **Suscrito Business** (piloto Insumos Fasano): catálogo B2B y estado de cuenta transparente con saldo y abonos del comercio. |
+| `/business`, `/business/cuenta` | Público / Comercio | Modalidad **Suscrito Business** (piloto Insumos Fasano): catálogo B2B con carrito/checkout (`src/app/business/actions.ts`), repetir pedido y estado de cuenta transparente con saldo y abonos del comercio. |
 | `/business/panel` | Miembro B2B o `admin` | Panel privado del proveedor (protegido en `middleware.ts` + RLS): métricas de cobranza, mayoristas, gastos y rentabilidad mensual. |
 
 > El `matcher` de `src/middleware.ts` excluye `_next/static`, `_next/image`, `favicon.ico`, `manifest.webmanifest`, `icons/`, `api/` e imágenes estáticas; cada API route valida su propia autenticación o `CRON_SECRET`.
@@ -45,7 +45,8 @@ Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas
 - `src/components/comprador/`: `DriverLiveMap.tsx`, `RouteBuyClient.tsx`, `RouteCheckInButton.tsx`, `RouteDeliveryClient.tsx`, `ShopperProfileDocsClient.tsx`.
 - `src/components/ui/`: `Badge.tsx`, `BottomSheet.tsx` (`z-[1000]`), `Button.tsx`, `Card.tsx`, `Input.tsx`, `PwaInstallPrompt.tsx`, `ThemeToggle.tsx`.
 - `src/components/layout/`: `AppShell.tsx`, `LogoutButton.tsx`, `ModeSwitcher.tsx` (switcher dual Hogar ↔ Business).
-- `src/components/business/`: `BusinessShell.tsx`, `BusinessCatalogView.tsx` (explorador interactivo con buscador, 8 categorías, USD/Bs BCV y selector de IVA).
+- `src/components/business/`: `BusinessShell.tsx`, `BusinessCatalogView.tsx` (explorador interactivo con buscador, 8 categorías, USD/Bs BCV, carrito persistente, checkout flexible con IVA opcional y repetir pedido).
+- `src/app/business/actions.ts`: `createB2BOrderAction` (validación server-side de precios, auto-ficha `b2b_clients`, orden + ítems y snapshot privado en `b2b_order_item_costs`).
 - `src/lib/`:
   - `supabase/{client,server,admin}.ts`: clientes browser, server SSR y service-role admin.
   - `business.ts`: cálculo de totales B2B con IVA opcional (`calculateB2BOrderTotals`), saldo pendiente (`calculateB2BOrderBalanceUsd`), proveedor activo (`getDefaultB2BSupplier`) y contexto de permisos (`getUserB2BContext`).

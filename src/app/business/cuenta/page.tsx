@@ -7,6 +7,7 @@ import {
   Lock,
   Package,
   ReceiptText,
+  RotateCcw,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -288,17 +289,28 @@ export default async function BusinessAccountPage() {
                           </strong>
                         </span>
                       </div>
-                      <div className="text-right">
-                        <span className="text-secondary">Por pagar: </span>
-                        <strong
-                          className={`price text-sm ${
-                            balanceUsd > 0
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-emerald-600"
-                          }`}
-                        >
-                          {formatUsd(balanceUsd)}
-                        </strong>
+                      <div className="flex items-center gap-3">
+                        {items.length > 0 && (
+                          <Link
+                            href={`/business?repeat=${order.id}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-mint/40 bg-mint/15 px-2.5 text-[11px] font-bold text-ocean transition-colors hover:bg-mint/25 dark:text-mint"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Repetir pedido
+                          </Link>
+                        )}
+                        <div className="text-right">
+                          <span className="text-secondary">Por pagar: </span>
+                          <strong
+                            className={`price text-sm ${
+                              balanceUsd > 0
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-emerald-600"
+                            }`}
+                          >
+                            {formatUsd(balanceUsd)}
+                          </strong>
+                        </div>
                       </div>
                     </div>
                   </Card>
