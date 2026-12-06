@@ -18,6 +18,7 @@ import { roundMoney } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   B2BClient,
+  B2BClientFollowup,
   B2BClientPayment,
   B2BExpense,
   B2BOrder,
@@ -82,6 +83,7 @@ export default async function BusinessPanelPage() {
     { data: expenseRows },
     { data: orderItemCostRows },
     { data: memberRows },
+    { data: followupRows },
     { data: userProfileRows },
     authUsersPage,
     bcv,
@@ -148,6 +150,11 @@ export default async function BusinessPanelPage() {
       .select("*")
       .eq("supplier_id", supplier.id)
       .order("created_at", { ascending: true }),
+    admin
+      .from("b2b_client_followups")
+      .select("*")
+      .eq("supplier_id", supplier.id)
+      .order("next_due_date", { ascending: true }),
     admin.from("users").select("id, full_name"),
     admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
     getLiveBcvRate(),
@@ -319,12 +326,15 @@ export default async function BusinessPanelPage() {
     memberRole: m.member_role,
   }));
 
+  const followups = (followupRows ?? []) as B2BClientFollowup[];
+
   return (
     <BusinessPanelClient
       supplier={supplier}
       orders={orders}
       clients={clients}
       products={products}
+      followups={followups}
       wholesalers={wholesalers}
       purchases={purchases}
       wholesalerPayments={wholesalerPayments}

@@ -10,8 +10,10 @@ import {
   sanitizeHiddenBusinessTypes,
   type B2BBusinessType,
   type B2BClient,
+  type B2BClientFollowup,
   type B2BDeliveryStatus,
   type B2BExpenseCategory,
+  type B2BFollowupSource,
   type B2BMemberRole,
   type B2BPaymentMethod,
   type B2BPaymentModality,
@@ -1044,6 +1046,149 @@ export async function removeB2BSupplierMemberAction(payload: {
     .from("b2b_supplier_members")
     .delete()
     .eq("id", payload.memberId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+export async function upsertB2BClientFollowupAction(payload: {
+  supplierId: string;
+  clientId: string;
+  frequencyDays: number;
+  nextDueDate?: string;
+  suggestedProducts?: string[];
+  customNote?: string;
+  source?: B2BFollowupSource;
+  active?: boolean;
+}): Promise<{ ok: boolean; followup?: B2BClientFollowup; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const frequencyDays = Math.max(
+    1,
+    Math.min(180, Math.round(Number(payload.frequencyDays) || 14))
+  );
+  const todayIso = getCaracasTodayIso();
+  const cleanDate = payload.nextDueDate?.trim().slice(0, 10);
+  const nextDueDate =
+    cleanDate && /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)
+      ? cleanDate
+      : addDaysToIsoDate(todayIso, frequencyDays);
+
+  const suggestedProducts = (payload.suggestedProducts ?? [])
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .slice(0, 5);
+
+  const source: B2BFollowupSource =
+    payload.source === "smart_suggestion" ? "smart_suggestion" : "manual";
+
+  const { data, error } = await access.admin
+    .from("b2b_client_followups")
+    .upsert(
+      {
+        supplier_id: payload.supplierId,
+        client_id: payload.clientId,
+        frequency_days: frequencyDays,
+        next_due_date: nextDueDate,
+        suggested_products: suggestedProducts,
+        custom_note: payload.customNote?.trim() || null,
+        source,
+        active: payload.active ?? true,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "supplier_id,client_id" }
+    )
+    .select("*")
+    .single<B2BClientFollowup>();
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true, followup: data };
+}
+
+export async function markB2BClientFollowupDoneAction(payload: {
+  supplierId: string;
+  followupId: string;
+}): Promise<{ ok: boolean; followup?: B2BClientFollowup; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const { data: existing } = await access.admin
+    .from("b2b_client_followups")
+    .select("*")
+    .eq("id", payload.followupId)
+    .eq("supplier_id", payload.supplierId)
+    .maybeSingle<B2BClientFollowup>();
+
+  if (!existing) {
+    return { ok: false, error: "Seguimiento no encontrado." };
+  }
+
+  const nowIso = new Date().toISOString();
+  const nextDueDate = addDaysToIsoDate(
+    getCaracasTodayIso(),
+    existing.frequency_days
+  );
+
+  const { data, error } = await access.admin
+    .from("b2b_client_followups")
+    .update({
+      last_contacted_at: nowIso,
+      next_due_date: nextDueDate,
+      updated_at: nowIso,
+    })
+    .eq("id", payload.followupId)
+    .eq("supplier_id", payload.supplierId)
+    .select("*")
+    .single<B2BClientFollowup>();
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true, followup: data };
+}
+
+export async function toggleB2BClientFollowupActiveAction(payload: {
+  supplierId: string;
+  followupId: string;
+  active: boolean;
+}): Promise<{ ok: boolean; followup?: B2BClientFollowup; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const { data, error } = await access.admin
+    .from("b2b_client_followups")
+    .update({
+      active: payload.active,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", payload.followupId)
+    .eq("supplier_id", payload.supplierId)
+    .select("*")
+    .single<B2BClientFollowup>();
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true, followup: data };
+}
+
+export async function deleteB2BClientFollowupAction(payload: {
+  supplierId: string;
+  followupId: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const { error } = await access.admin
+    .from("b2b_client_followups")
+    .delete()
+    .eq("id", payload.followupId)
     .eq("supplier_id", payload.supplierId);
 
   if (error) return { ok: false, error: error.message };

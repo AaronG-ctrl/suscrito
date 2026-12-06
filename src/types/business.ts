@@ -333,6 +333,23 @@ export interface B2BExpense {
   created_at: string;
 }
 
+export type B2BFollowupSource = "manual" | "smart_suggestion";
+
+export interface B2BClientFollowup {
+  id: string;
+  supplier_id: string;
+  client_id: string;
+  frequency_days: number;
+  next_due_date: string;
+  last_contacted_at: string | null;
+  suggested_products: string[];
+  custom_note: string | null;
+  source: B2BFollowupSource;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export const B2B_DELIVERY_STATUS_META: Record<
   B2BDeliveryStatus,
   { label: string; variant: BadgeVariant }

@@ -26,6 +26,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Ampliado `createB2BOrderAction` (`src/app/business/actions.ts`) para retornar el desglose `subtotalUsd`, `ivaAmountUsd` e `includesIva` hacia la confirmación y mensaje WhatsApp post-pedido.
 
 ### Added
+- **Suscrito Business (Bandeja de Seguimientos WhatsApp para Insumos Fasano):**
+  - Migración SQL [`supabase/migrations/20261206_add_b2b_client_followups.sql`](./supabase/migrations/20261206_add_b2b_client_followups.sql) con tabla `b2b_client_followups` y política RLS para miembros del proveedor (`is_b2b_supplier_member`).
+  - Motor determinista `$0/mes` (`src/lib/b2bFollowups.ts`) con feed tipo bandeja de salida (`buildFollowupOutboxFeed`) para seguimientos de pedido y cobro/abono de facturas pendientes, más 5 variantes rotativas de mensaje humano autocompletado y editable (`buildHumanFollowupMessage`, `buildHumanInvoiceFollowupMessage`).
+  - Panel integrado en `BusinessRemindersSheet.tsx` y `BusinessPanelClient.tsx` con filtros (`Todos`, `Pedidos`, `Facturas`), botón **Rotar estilo (1–5)**, envío manual vía `wa.me`, botón **Atendido**, gestión de seguimientos periódicos y acceso directo desde cada tarjeta en `Comercios`.
 - **Suscrito Business (Sesión 9 — Tipo de Comercio y Catálogo Filtrado por Rubro):**
   - Migración `add_b2b_business_type_and_product_visibility` en Supabase: `b2b_clients.business_type` (8 rubros: `general`, `pizzeria`, `sushi_asiatica`, `hamburgueseria_fastfood`, `panaderia_pasteleria`, `restaurante_criollo`, `saludable_poke`, `charcuteria_abasto`) y `b2b_products.hidden_for_types` precargado en `33` productos específicos del catálogo real.
   - Selector de **Tipo de comercio** al crear o editar comercios en `/business/panel` (`BusinessPanelClient.tsx`), en `/business/registro` (con prellenado vía `?type=...` desde el link de invitación) y en `Mis datos` (`/business/cuenta` -> `BusinessClientProfileButton.tsx`).
