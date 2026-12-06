@@ -2,86 +2,131 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const DOLAR_API_OFICIAL_URL = "https://ve.dolarapi.com/v1/dolares/oficial";
+const EURO_API_OFICIAL_URL = "https://ve.dolarapi.com/v1/euros/oficial";
+
+export type B2BRateCurrency = "USD" | "EUR";
 
 function getCaracasDateString(date: Date = new Date()): string {
   const caracasMs = date.getTime() - 4 * 60 * 60 * 1000;
   return new Date(caracasMs).toISOString().slice(0, 10);
 }
 
-export async function getLiveBcvRate(options?: {
-  forceRefresh?: boolean;
-}): Promise<{
-  tasaBcv: number;
-  updatedAt: string | null;
-  syncedNow: boolean;
-}> {
-  const admin = createAdminClient();
-  const { data: row } = await admin
-    .from("system_config")
-    .select("value, updated_at")
-    .eq("key", "tasa_bcv_bs")
-    .maybeSingle<{ value: string; updated_at: string | null }>();
-
-  const currentVal = Number(row?.value);
-  const hasValidCurrent = Number.isFinite(currentVal) && currentVal > 60;
-  const todayCaracas = getCaracasDateString();
-  const rowDayCaracas = row?.updated_at
-    ? getCaracasDateString(new Date(row.updated_at))
-    : null;
-
-  const needsSync =
-    Boolean(options?.forceRefresh) ||
-    !hasValidCurrent ||
-    rowDayCaracas !== todayCaracas;
-
-  if (!needsSync && hasValidCurrent) {
-    return {
-      tasaBcv: currentVal,
-      updatedAt: row?.updated_at ?? null,
-      syncedNow: false,
-    };
-  }
-
+async function fetchOfficialRate(url: string): Promise<number | null> {
   try {
-    const response = await fetch(DOLAR_API_OFICIAL_URL, {
+    const response = await fetch(url, {
       signal: AbortSignal.timeout(4000),
       cache: "no-store",
     });
 
-    if (response.ok) {
-      const payload = (await response.json()) as {
-        promedio?: number;
-        fechaActualizacion?: string;
-      };
-      const oficial = Number(payload.promedio);
+    if (!response.ok) return null;
 
-      if (Number.isFinite(oficial) && oficial > 0) {
-        const rounded = Math.round(oficial * 100) / 100;
-        const nowIso = new Date().toISOString();
+    const payload = (await response.json()) as { promedio?: number };
+    const oficial = Number(payload.promedio);
+    if (!Number.isFinite(oficial) || oficial <= 0) return null;
 
-        await admin.from("system_config").upsert(
-          {
-            key: "tasa_bcv_bs",
-            value: rounded.toFixed(2),
-            updated_at: nowIso,
-          },
-          { onConflict: "key" }
-        );
-
-        return {
-          tasaBcv: rounded,
-          updatedAt: nowIso,
-          syncedNow: true,
-        };
-      }
-    }
+    return Math.round(oficial * 100) / 100;
   } catch (err) {
-    console.warn("[Suscrito][BCV Sync Warning]", err);
+    console.warn("[Suscrito][BCV Sync Warning]", url, err);
+    return null;
+  }
+}
+
+export async function getB2BRatePreference(): Promise<B2BRateCurrency> {
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("system_config")
+    .select("value")
+    .eq("key", "b2b_rate_mode")
+    .maybeSingle<{ value: string }>();
+
+  return data?.value === "EUR" ? "EUR" : "USD";
+}
+
+export async function getLiveBcvRate(options?: {
+  forceRefresh?: boolean;
+}): Promise<{
+  tasaBcv: number;
+  tasaBcvEur: number;
+  updatedAt: string | null;
+  syncedNow: boolean;
+}> {
+  const admin = createAdminClient();
+  const { data: rows } = await admin
+    .from("system_config")
+    .select("key, value, updated_at")
+    .in("key", ["tasa_bcv_bs", "tasa_bcv_eur_bs"]);
+
+  const usdRow = rows?.find((r) => r.key === "tasa_bcv_bs");
+  const eurRow = rows?.find((r) => r.key === "tasa_bcv_eur_bs");
+
+  const currentUsd = Number(usdRow?.value);
+  const currentEur = Number(eurRow?.value);
+  const hasValidUsd = Number.isFinite(currentUsd) && currentUsd > 60;
+  const hasValidEur = Number.isFinite(currentEur) && currentEur > 60;
+
+  const todayCaracas = getCaracasDateString();
+  const usdDay = usdRow?.updated_at
+    ? getCaracasDateString(new Date(usdRow.updated_at))
+    : null;
+  const eurDay = eurRow?.updated_at
+    ? getCaracasDateString(new Date(eurRow.updated_at))
+    : null;
+
+  const needsSync =
+    Boolean(options?.forceRefresh) ||
+    !hasValidUsd ||
+    !hasValidEur ||
+    usdDay !== todayCaracas ||
+    eurDay !== todayCaracas;
+
+  if (!needsSync && hasValidUsd && hasValidEur) {
+    return {
+      tasaBcv: currentUsd,
+      tasaBcvEur: currentEur,
+      updatedAt: usdRow?.updated_at ?? eurRow?.updated_at ?? null,
+      syncedNow: false,
+    };
   }
 
+  const [freshUsd, freshEur] = await Promise.all([
+    fetchOfficialRate(DOLAR_API_OFICIAL_URL),
+    fetchOfficialRate(EURO_API_OFICIAL_URL),
+  ]);
+
+  const nowIso = new Date().toISOString();
+  const upserts: Array<{ key: string; value: string; updated_at: string }> = [];
+
+  if (freshUsd !== null) {
+    upserts.push({
+      key: "tasa_bcv_bs",
+      value: freshUsd.toFixed(2),
+      updated_at: nowIso,
+    });
+  }
+  if (freshEur !== null) {
+    upserts.push({
+      key: "tasa_bcv_eur_bs",
+      value: freshEur.toFixed(2),
+      updated_at: nowIso,
+    });
+  }
+
+  if (upserts.length > 0) {
+    await admin.from("system_config").upsert(upserts, { onConflict: "key" });
+  }
+
+  const finalUsd =
+    freshUsd ?? (Number.isFinite(currentUsd) && currentUsd > 0 ? currentUsd : 50);
+  const finalEur =
+    freshEur ??
+    (Number.isFinite(currentEur) && currentEur > 0
+      ? currentEur
+      : Math.round(finalUsd * 1.08 * 100) / 100);
+
   return {
-    tasaBcv: Number.isFinite(currentVal) && currentVal > 0 ? currentVal : 50,
-    updatedAt: row?.updated_at ?? null,
-    syncedNow: false,
+    tasaBcv: finalUsd,
+    tasaBcvEur: finalEur,
+    updatedAt: upserts.length > 0 ? nowIso : usdRow?.updated_at ?? null,
+    syncedNow: upserts.length > 0,
   };
 }

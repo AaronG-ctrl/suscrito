@@ -13,7 +13,7 @@ Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas
 | `/comprador/*` | `comprador` (o `admin`) | Dashboard del comprador, billetera (`billetera`), compra en ruta (`ruta/[id]/comprar`) y reparto con GPS (`ruta/[id]/reparto`). |
 | `/admin/*` | `admin` | Panel operativo (`dashboard`) y simulador GPS de extremo a extremo (`gps-demo`). |
 | `/business`, `/business/cuenta` | Público / Comercio | Modalidad **Suscrito Business** (piloto Insumos Fasano): catálogo B2B con carrito/checkout (`src/app/business/actions.ts`), repetir pedido y estado de cuenta transparente con saldo y abonos del comercio. |
-| `/business/panel` | Miembro B2B o `admin` | Panel privado del proveedor (protegido en `middleware.ts` + RLS): métricas de cobranza, mayoristas, gastos y rentabilidad mensual. |
+| `/business/panel` | Miembro B2B o `admin` | Panel privado del proveedor (`src/app/business/panel/actions.ts` + `BusinessPanelClient.tsx`): pedidos, abonos parciales, comercios, catálogo/costos, subida de fotos y selector BCV `$`/`€`. |
 
 > El `matcher` de `src/middleware.ts` excluye `_next/static`, `_next/image`, `favicon.ico`, `manifest.webmanifest`, `icons/`, `api/` e imágenes estáticas; cada API route valida su propia autenticación o `CRON_SECRET`.
 
@@ -31,6 +31,7 @@ Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas
   - `GET /api/geo/reverse` — Geocodificación inversa de coordenadas a dirección legible.
   - `POST /api/routes/[id]/location` — Actualiza ubicación en vivo del comprador en la ruta (`current_lat`, `current_lng`, `location_updated_at`).
 - **Storage y Cron:**
+  - `POST /api/business/product-image` — Subida de fotos de productos B2B al bucket público `b2b_product_images` (protegida por sesión de miembro/admin).
   - `POST /api/storage/upload` — Subida de comprobantes/documentos a Supabase Storage.
   - `POST /api/storage/signed-url` — Generación de URLs firmadas para lectura segura.
   - `GET /api/cron/t24h` — Programado diariamente en `vercel.json` (`0 8 * * *`, zona horaria `America/Caracas`). Acepta `Authorization: Bearer <CRON_SECRET>` o sesión `admin`.
@@ -45,8 +46,10 @@ Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas
 - `src/components/comprador/`: `DriverLiveMap.tsx`, `RouteBuyClient.tsx`, `RouteCheckInButton.tsx`, `RouteDeliveryClient.tsx`, `ShopperProfileDocsClient.tsx`.
 - `src/components/ui/`: `Badge.tsx`, `BottomSheet.tsx` (`z-[1000]`), `Button.tsx`, `Card.tsx`, `Input.tsx`, `PwaInstallPrompt.tsx`, `ThemeToggle.tsx`.
 - `src/components/layout/`: `AppShell.tsx`, `LogoutButton.tsx`, `ModeSwitcher.tsx` (switcher dual Hogar ↔ Business).
-- `src/components/business/`: `BusinessShell.tsx`, `BusinessCatalogView.tsx` (explorador interactivo con buscador, 8 categorías, USD/Bs BCV, carrito persistente, checkout flexible con IVA opcional y repetir pedido).
+- `src/components/business/`: `BusinessShell.tsx`, `BusinessCatalogView.tsx` (explorador interactivo con buscador, 8 categorías, USD/Bs BCV `$`/`€`, carrito persistente, checkout flexible con IVA opcional y repetir pedido), `BusinessPanelClient.tsx` (panel proveedor interactivo).
 - `src/app/business/actions.ts`: `createB2BOrderAction` (validación server-side de precios, auto-ficha `b2b_clients`, orden + ítems y snapshot privado en `b2b_order_item_costs`).
+- `src/app/business/panel/actions.ts`: acciones privadas del proveedor (tasa BCV `$`/`€`, estados de entrega, abonos de clientes, alta de comercios, creación de pedidos para clientes y edición de catálogo/costos).
+- `src/lib/bcv.ts`: sincronización dual oficial Dólar (`tasa_bcv_bs`) y Euro (`tasa_bcv_eur_bs`) + preferencia `b2b_rate_mode`.
 - `src/lib/`:
   - `supabase/{client,server,admin}.ts`: clientes browser, server SSR y service-role admin.
   - `business.ts`: cálculo de totales B2B con IVA opcional (`calculateB2BOrderTotals`), saldo pendiente (`calculateB2BOrderBalanceUsd`), proveedor activo (`getDefaultB2BSupplier`) y contexto de permisos (`getUserB2BContext`).

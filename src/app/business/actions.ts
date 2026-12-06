@@ -1,7 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getLiveBcvRate } from "@/lib/bcv";
+import {
+  getB2BRatePreference,
+  getLiveBcvRate,
+  type B2BRateCurrency,
+} from "@/lib/bcv";
 import { calculateB2BOrderTotals } from "@/lib/business";
 import { addDaysToIsoDate, roundMoney, usdToBs } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -19,6 +23,7 @@ export interface CreateB2BOrderPayload {
   items: Array<{ productId: string; qty: number }>;
   includesIva: boolean;
   paymentModality: B2BPaymentModality;
+  rateCurrency?: B2BRateCurrency;
   businessName: string;
   contactName: string;
   phone: string;
@@ -113,7 +118,7 @@ export async function createB2BOrderAction(
       return { ok: false, error: "Proveedor no encontrado o inactivo." };
     }
 
-    const [{ data: productRows }, { data: costRows }, { tasaBcv }] =
+    const [{ data: productRows }, { data: costRows }, bcv, preferredCurrency] =
       await Promise.all([
         admin
           .from("b2b_products")
@@ -127,7 +132,15 @@ export async function createB2BOrderAction(
           .eq("supplier_id", supplier.id)
           .in("product_id", productIds),
         getLiveBcvRate(),
+        getB2BRatePreference(),
       ]);
+
+    const selectedCurrency: B2BRateCurrency =
+      payload.rateCurrency === "EUR" || payload.rateCurrency === "USD"
+        ? payload.rateCurrency
+        : preferredCurrency;
+    const effectiveRateBs =
+      selectedCurrency === "EUR" ? bcv.tasaBcvEur : bcv.tasaBcv;
 
     const productsById = new Map<
       string,
@@ -273,7 +286,7 @@ export async function createB2BOrderAction(
         iva_amount_usd: totals.iva_amount_usd,
         total_usd: totals.total_usd,
         paid_usd: 0,
-        exchange_rate_bs: tasaBcv,
+        exchange_rate_bs: effectiveRateBs,
         delivery_address: deliveryAddress,
         due_date: dueDate,
         notes,
@@ -346,7 +359,7 @@ export async function createB2BOrderAction(
       orderNumber: createdOrder.order_number,
       deliveryPin: createdOrder.delivery_pin,
       totalUsd: Number(createdOrder.total_usd),
-      totalBs: usdToBs(Number(createdOrder.total_usd), tasaBcv),
+      totalBs: usdToBs(Number(createdOrder.total_usd), effectiveRateBs),
     };
   } catch (err) {
     console.error("[B2B createB2BOrderAction]", err);
