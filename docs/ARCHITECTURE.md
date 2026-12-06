@@ -1,0 +1,82 @@
+# Arquitectura de Suscrito
+
+Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas de seguridad, tablas de Supabase y flujo GPS sin explorar todo el código en cada sesión.
+
+---
+
+## 1. Enrutamiento y control de acceso (`src/middleware.ts`)
+
+| Prefijo / Ruta | Rol permitido | Comportamiento |
+|---|---|---|
+| `/`, `/login`, `/registro`, `/auth/callback` | Público | Landing, login/registro y callback OAuth/email. Usuarios autenticados en `/login` o `/registro` se redirigen a su home según `role`. |
+| `/cliente/*` | `cliente` (o `admin`) | Dashboard de suscripción, onboarding IA (`onboarding`), pago y comprobante (`pagar/[id]`). |
+| `/comprador/*` | `comprador` (o `admin`) | Dashboard del comprador, billetera (`billetera`), compra en ruta (`ruta/[id]/comprar`) y reparto con GPS (`ruta/[id]/reparto`). |
+| `/admin/*` | `admin` | Panel operativo (`dashboard`) y simulador GPS de extremo a extremo (`gps-demo`). |
+
+> El `matcher` de `src/middleware.ts` excluye `_next/static`, `_next/image`, `favicon.ico`, `manifest.webmanifest`, `icons/`, `api/` e imágenes estáticas; cada API route valida su propia autenticación o `CRON_SECRET`.
+
+---
+
+## 2. Endpoints API (`src/app/api/`)
+
+- **IA (`@google/generative-ai` vía `src/lib/ai/gemini.ts` y `prompts.ts`):**
+  - `POST /api/ai/onboarding` — Recomienda cantidad de botellones, frecuencia (`7 | 14 | 30`) y extras iniciales.
+  - `POST /api/ai/precheck-payment` — Pre-valida capturas de Pago Móvil o Binance contra monto en USD/Bs y tasa BCV.
+  - `POST /api/ai/validate-receipt` — Valida facturas/recibos de compra por OCR con porcentaje de variación.
+- **Geolocalización y Rutas (`src/lib/geo.ts`):**
+  - `GET /api/geo/route` — Enrutamiento calle a calle usando espejos OSRM (`routing.openstreetmap.de` y fallback `router.project-osrm.org`), traduce maniobras al español y aplica factor de tráfico urbano Caracas `1.35x` al ETA (requiere sesión autenticada).
+  - `GET /api/geo/search` — Búsqueda de direcciones.
+  - `GET /api/geo/reverse` — Geocodificación inversa de coordenadas a dirección legible.
+  - `POST /api/routes/[id]/location` — Actualiza ubicación en vivo del comprador en la ruta (`current_lat`, `current_lng`, `location_updated_at`).
+- **Storage y Cron:**
+  - `POST /api/storage/upload` — Subida de comprobantes/documentos a Supabase Storage.
+  - `POST /api/storage/signed-url` — Generación de URLs firmadas para lectura segura.
+  - `GET /api/cron/t24h` — Programado diariamente en `vercel.json` (`0 8 * * *`, zona horaria `America/Caracas`). Acepta `Authorization: Bearer <CRON_SECRET>` o sesión `admin`.
+
+---
+
+## 3. Componentes y librerías (`src/components/`, `src/lib/`, `src/types/`)
+
+- `src/components/navigation/DriverNavigationOverlay.tsx`: Overlay de navegación GPS a pantalla completa (`z-[900]`, `100dvh`), exclusivo dentro de Suscrito.
+- `src/components/admin/`: `AdminDashboardClient.tsx`, `AdminGpsDemoClient.tsx`, `AdminGpsDemoMap.tsx`.
+- `src/components/cliente/`: `AddressMapPicker.tsx`, `LiveDeliveryMap.tsx`, `LiveDeliveryMapWrapper.tsx`, `OnboardingWizard.tsx`, `OrderRatingCard.tsx`, `PaymentCheckoutClient.tsx`, `SubscriptionControls.tsx`.
+- `src/components/comprador/`: `DriverLiveMap.tsx`, `RouteBuyClient.tsx`, `RouteCheckInButton.tsx`, `RouteDeliveryClient.tsx`, `ShopperProfileDocsClient.tsx`.
+- `src/components/ui/`: `Badge.tsx`, `BottomSheet.tsx` (`z-[1000]`), `Button.tsx`, `Card.tsx`, `Input.tsx`, `PwaInstallPrompt.tsx`, `ThemeToggle.tsx`.
+- `src/lib/`:
+  - `supabase/{client,server,admin}.ts`: clientes browser, server SSR y service-role admin.
+  - `pricing.ts`: cálculo de totales (`calculateOrderTotals`), tasa Bs (`usdToBs`), formato USD/Bs y meta-estados `ORDER_STATUS_META`.
+  - `geo.ts`: `computeBearingDeg`, `distanceToPolylineKm`, `haversineKm`, `estimateEtaMinutes`, formatos de distancia/reloj y parsing de coordenadas en direcciones.
+  - `mapStyle.ts`: tiles Esri World Street Map (`maxNativeZoom: 18`, `maxZoom: 20`), hook `useDocumentDark()`, pines HTML (`driverArrowHtml`, `destinationPinHtml`, `stopPinHtml`).
+  - `bcv.ts`, `auth.ts`, `appUrl.ts`, `storageUpload.ts`, `wallets.ts`, `whatsapp/{client,templates}.ts`.
+- `src/types/`: `database.ts` (roles, estados, modelos de tablas) y `domain.ts` (contratos de IA, OCR y WhatsApp).
+
+---
+
+## 4. Arquitectura del GPS interno
+
+1. **Mapas minimalistas sin API key:** todos los mapas usan `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}` estilizados con filtros CSS en `.leaflet-tile-pane` (`src/app/globals.css`) para modo claro y oscuro (`html.dark`).
+2. **Navegación del conductor (`DriverNavigationOverlay.tsx`):**
+   - Abre con zoom cercano (`DRIVING_ZOOM = 18.5`), paneo táctil y zoom con dos dedos (`dragging`, `touchZoom`, `zoomSnap: 0.25`) más controles `+` / `-`.
+   - **Modo Heading-Up (`Auto`):** cuando `followCamera === true`, el contenedor de mapa (`150vmax × 150vmax` centrado) rota suavemente por el camino angular más corto (`-activeHeading`) para que la flecha del vehículo apunte siempre hacia arriba.
+   - **Modo libre (`Centrar`):** al arrastrar el mapa (`dragstart`), se libera el seguimiento y el mapa vuelve a Norte arriba (`0°`) para que el arrastre coincida 1:1 con el dedo; el pill inferior pasa de `Auto` a `Centrar`.
+   - **Validación de entrega sin salir:** botón `Llegué · Ingresar PIN` conectado a `BottomSheet` (`z-[1000]`).
+3. **Regla estricta:** 0 enlaces externos a Waze o Google Maps en todo `src/`.
+
+---
+
+## 5. Base de datos Supabase (`tqtoukpnlgztcttrxcsh`)
+
+Todas las tablas en `public` tienen **RLS habilitado**:
+- `system_config`
+- `zones_slots`
+- `users`
+- `products`
+- `subscriptions`
+- `routes` (incluye seguimiento en vivo `current_lat`, `current_lng`, `location_updated_at`)
+- `orders` (ciclo `PROGRAMADO` → `PENDIENTE_CONFIRMACION` → `PAGO_EN_REVISION` → `CONFIRMADO_PAGADO` → `EN_RUTA` → `ENTREGADO` / `AUSENTE` / `SALTADO`)
+- `receipt_validations`
+- `wallets_ledger`
+
+Migraciones registradas en Supabase:
+1. `20261206035818_harden_security_definer_and_storage_limits`
+2. `20261206052943_add_live_gps_tracking_to_routes`

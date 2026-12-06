@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="suscritoGrad" x1="96" y1="96" x2="416" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00D4B2" />
+      <stop offset="55%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#6358FF" />
+    </linearGradient>
+    <linearGradient id="suscritoCheck" x1="170" y1="180" x2="360" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00D4B2" />
+      <stop offset="100%" stop-color="#22D3EE" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0A2540" />
+  <path
+    d="M352 152C326.5 129.5 292.9 116 256 116C178.7 116 116 178.7 116 256C116 333.3 178.7 396 256 396C325.7 396 383.5 345 394.2 278.4"
+    stroke="url(#suscritoGrad)"
+    stroke-width="34"
+    stroke-linecap="round"
+  />
+  <path
+    d="M366 322L397 272L432 318"
+    stroke="url(#suscritoGrad)"
+    stroke-width="30"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M192 254L236 298L334 196"
+    stroke="url(#suscritoCheck)"
+    stroke-width="36"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

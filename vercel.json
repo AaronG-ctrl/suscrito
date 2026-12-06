@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "suscrito-t24h": {
+      "schedule": "0 8 * * *",
+      "timezone": "America/Caracas",
+      "path": "/api/cron/t24h",
+      "requestMethod": "GET"
+    }
+  }
+}
