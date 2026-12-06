@@ -7,6 +7,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Added
+- **Suscrito Business (Sesión 8 — Invitación 1-clic por WhatsApp y Registro Prellenado B2B):**
+  - Prellenado por URL (`?name=...&phone=...`) con `Suspense` + `useSearchParams` en `/business/registro`, aviso de vinculación automática con Insumos Fasano y foco automático en el campo de correo cuando nombre y teléfono vienen prellenados.
+  - Badges `Cuenta activa` / `Sin cuenta` por comercio en el tab `Comercios` de `/business/panel` (`BusinessPanelClient.tsx`), botón **Invitar** 1-clic por WhatsApp con link prellenado, copiado rápido del enlace prellenado y botón superior **Copiar link de registro** + compartir por WhatsApp.
+  - Ajuste en `BusinessShell.tsx` (`businessHref={isAdmin || isSupplierView ? "/business/panel" : "/business"}`) y vinculación por teléfono normalizado (`findUnlinkedClientByPhone`) en `createB2BOrderAction` y `updateOwnB2BClientProfileAction` (`src/app/business/actions.ts`) para evitar comercios duplicados.
 - **Suscrito Business (Sesión 7 — Acceso Proveedor Insumos Fasano, Registro Rápido y Vistas Aisladas Admin):**
   - Registro ultra-rápido de comercios en `/business/registro` (4 campos mínimos, vinculado automáticamente a Insumos Fasano y heredando historial por teléfono si existe) + edición de datos propios en `/business/cuenta` (`BusinessClientProfileButton.tsx`).
   - Gestión de equipo proveedor (`BusinessTeamSheet.tsx` + botón `Equipo` en `/business/panel`) para crear o vincular cuentas de Insumos Fasano (`upsertB2BSupplierMemberAction`, `removeB2BSupplierMemberAction`).

@@ -50,6 +50,36 @@ function getCaracasTodayIso(): string {
   return new Date(caracasMs).toISOString().slice(0, 10);
 }
 
+function normalizePhoneDigits(phone: string | null | undefined): string {
+  const digits = String(phone ?? "").replace(/[^0-9]/g, "");
+  if (digits.startsWith("58") && digits.length > 10) {
+    return digits.slice(2);
+  }
+  return digits.replace(/^0+/, "");
+}
+
+async function findUnlinkedClientByPhone(
+  admin: ReturnType<typeof createAdminClient>,
+  supplierId: string,
+  phone: string
+): Promise<B2BClient | null> {
+  const normalizedPhone = normalizePhoneDigits(phone);
+  if (normalizedPhone.length < 7) return null;
+
+  const { data: unlinkedClients } = await admin
+    .from("b2b_clients")
+    .select("*")
+    .eq("supplier_id", supplierId)
+    .is("user_id", null)
+    .order("created_at", { ascending: true });
+
+  const matched = (unlinkedClients ?? []).find(
+    (c) => normalizePhoneDigits((c as B2BClient).phone) === normalizedPhone
+  );
+
+  return (matched as B2BClient | undefined) ?? null;
+}
+
 /**
  * Creates a B2B order from the catalog cart, validating prices server-side,
  * upserting the business client profile, and snapshotting private costs.
@@ -203,32 +233,66 @@ export async function createB2BOrderAction(
       }
       clientRecord = updatedClient;
     } else {
-      const { data: insertedClient, error: insClientErr } = await admin
-        .from("b2b_clients")
-        .insert({
-          supplier_id: supplier.id,
-          user_id: user.id,
-          business_name: businessName,
-          contact_name: contactName || null,
-          phone,
-          rif,
-          address: deliveryAddress,
-          default_requires_iva: Boolean(payload.includesIva),
-          payment_terms_days: 7,
-          active: true,
-        })
-        .select("*")
-        .single<B2BClient>();
+      const unlinkedClient = await findUnlinkedClientByPhone(
+        admin,
+        supplier.id,
+        phone
+      );
 
-      if (insClientErr || !insertedClient) {
-        return {
-          ok: false,
-          error:
-            insClientErr?.message ||
-            "No se pudo registrar tu ficha de comercio.",
-        };
+      if (unlinkedClient) {
+        const { data: linkedClient, error: linkClientErr } = await admin
+          .from("b2b_clients")
+          .update({
+            user_id: user.id,
+            business_name: businessName,
+            contact_name: contactName || unlinkedClient.contact_name,
+            phone,
+            rif: rif ?? unlinkedClient.rif,
+            address: deliveryAddress,
+            default_requires_iva: Boolean(payload.includesIva),
+          })
+          .eq("id", unlinkedClient.id)
+          .is("user_id", null)
+          .select("*")
+          .single<B2BClient>();
+
+        if (linkClientErr || !linkedClient) {
+          return {
+            ok: false,
+            error:
+              linkClientErr?.message ||
+              "No se pudo vincular tu ficha de comercio.",
+          };
+        }
+        clientRecord = linkedClient;
+      } else {
+        const { data: insertedClient, error: insClientErr } = await admin
+          .from("b2b_clients")
+          .insert({
+            supplier_id: supplier.id,
+            user_id: user.id,
+            business_name: businessName,
+            contact_name: contactName || null,
+            phone,
+            rif,
+            address: deliveryAddress,
+            default_requires_iva: Boolean(payload.includesIva),
+            payment_terms_days: 7,
+            active: true,
+          })
+          .select("*")
+          .single<B2BClient>();
+
+        if (insClientErr || !insertedClient) {
+          return {
+            ok: false,
+            error:
+              insClientErr?.message ||
+              "No se pudo registrar tu ficha de comercio.",
+          };
+        }
+        clientRecord = insertedClient;
       }
-      clientRecord = insertedClient;
     }
 
     const orderItemsToInsert: Array<{
@@ -373,14 +437,6 @@ export async function createB2BOrderAction(
   }
 }
 
-function normalizePhoneDigits(phone: string | null | undefined): string {
-  const digits = String(phone ?? "").replace(/[^0-9]/g, "");
-  if (digits.startsWith("58") && digits.length > 10) {
-    return digits.slice(2);
-  }
-  return digits.replace(/^0+/, "");
-}
-
 export async function registerB2BClientAction(payload: {
   businessName: string;
   phone: string;
@@ -450,30 +506,30 @@ export async function registerB2BClientAction(payload: {
     }
 
     const newUserId = createdAuth.user.id;
-    const normalizedNewPhone = normalizePhoneDigits(phone);
-
-    const { data: unlinkedClients } = await admin
-      .from("b2b_clients")
-      .select("id, phone, business_name")
-      .eq("supplier_id", supplier.id)
-      .is("user_id", null);
-
-    const matchedClient =
-      normalizedNewPhone.length >= 7
-        ? (unlinkedClients ?? []).find(
-            (c) => normalizePhoneDigits(c.phone) === normalizedNewPhone
-          )
-        : undefined;
+    const matchedClient = await findUnlinkedClientByPhone(
+      admin,
+      supplier.id,
+      phone
+    );
 
     if (matchedClient) {
-      await admin
+      const { error: linkErr } = await admin
         .from("b2b_clients")
         .update({
           user_id: newUserId,
           business_name: matchedClient.business_name?.trim() || businessName,
           phone,
         })
-        .eq("id", matchedClient.id);
+        .eq("id", matchedClient.id)
+        .is("user_id", null);
+
+      if (linkErr) {
+        return {
+          ok: false,
+          error:
+            linkErr.message || "Cuenta creada pero falló vincular tu negocio.",
+        };
+      }
     } else {
       const { error: clientErr } = await admin.from("b2b_clients").insert({
         supplier_id: supplier.id,
@@ -563,20 +619,47 @@ export async function updateOwnB2BClientProfileAction(payload: {
 
       if (error) return { ok: false, error: error.message };
     } else {
-      const { error } = await admin.from("b2b_clients").insert({
-        supplier_id: supplier.id,
-        user_id: user.id,
-        business_name: businessName,
-        contact_name: payload.contactName?.trim() || null,
-        phone,
-        rif: payload.rif?.trim() || null,
-        address: payload.address?.trim() || null,
-        default_requires_iva: Boolean(payload.defaultRequiresIva),
-        payment_terms_days: 7,
-        active: true,
-      });
+      const unlinkedClient = await findUnlinkedClientByPhone(
+        admin,
+        supplier.id,
+        phone
+      );
 
-      if (error) return { ok: false, error: error.message };
+      if (unlinkedClient) {
+        const { error } = await admin
+          .from("b2b_clients")
+          .update({
+            user_id: user.id,
+            business_name: businessName,
+            contact_name:
+              payload.contactName?.trim() ||
+              unlinkedClient.contact_name ||
+              null,
+            phone,
+            rif: payload.rif?.trim() || unlinkedClient.rif || null,
+            address: payload.address?.trim() || unlinkedClient.address || null,
+            default_requires_iva: Boolean(payload.defaultRequiresIva),
+          })
+          .eq("id", unlinkedClient.id)
+          .is("user_id", null);
+
+        if (error) return { ok: false, error: error.message };
+      } else {
+        const { error } = await admin.from("b2b_clients").insert({
+          supplier_id: supplier.id,
+          user_id: user.id,
+          business_name: businessName,
+          contact_name: payload.contactName?.trim() || null,
+          phone,
+          rif: payload.rif?.trim() || null,
+          address: payload.address?.trim() || null,
+          default_requires_iva: Boolean(payload.defaultRequiresIva),
+          payment_terms_days: 7,
+          active: true,
+        });
+
+        if (error) return { ok: false, error: error.message };
+      }
     }
 
     revalidatePath("/business");

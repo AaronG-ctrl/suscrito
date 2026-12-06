@@ -1,19 +1,24 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowRight, Store } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, CheckCircle2, Store } from "lucide-react";
 import { registerB2BClientAction } from "@/app/business/actions";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { createClient } from "@/lib/supabase/client";
 
-export default function BusinessRegisterPage() {
+function BusinessRegisterForm() {
   const router = useRouter();
-  const [businessName, setBusinessName] = useState("");
-  const [phone, setPhone] = useState("");
+  const searchParams = useSearchParams();
+  const initialName = (searchParams.get("name") ?? "").trim();
+  const initialPhone = (searchParams.get("phone") ?? "").trim();
+  const isPrefilled = Boolean(initialName || initialPhone);
+
+  const [businessName, setBusinessName] = useState(initialName);
+  const [phone, setPhone] = useState(initialPhone);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -69,9 +74,20 @@ export default function BusinessRegisterPage() {
             Registra tu comercio
           </h1>
           <p className="text-xs leading-relaxed text-secondary">
-            Solo 4 datos para pedir directo a Insumos Fasano y ver tu estado de cuenta en tiempo real.
+            {isPrefilled
+              ? "Confirma tus datos y crea tu acceso para pedir y ver tu estado de cuenta en tiempo real."
+              : "Solo 4 datos para pedir directo a Insumos Fasano y ver tu estado de cuenta en tiempo real."}
           </p>
         </div>
+
+        {isPrefilled && (
+          <div className="flex items-start gap-2 rounded-xl border border-mint/30 bg-mint/10 px-3 py-2 text-xs leading-relaxed text-ocean dark:border-mint/25 dark:bg-mint/10 dark:text-slate-100">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-mint-hover dark:text-mint" />
+            <span>
+              Tu cuenta se vinculará automáticamente con Insumos Fasano; solo crea tu correo y contraseña.
+            </span>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <Input
@@ -98,6 +114,7 @@ export default function BusinessRegisterPage() {
             name="email"
             type="email"
             autoComplete="email"
+            autoFocus={Boolean(initialName && initialPhone)}
             placeholder="pedidos@tucomercio.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -117,7 +134,7 @@ export default function BusinessRegisterPage() {
           />
 
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
               {error}
             </div>
           )}
@@ -139,5 +156,23 @@ export default function BusinessRegisterPage() {
         </p>
       </Card>
     </div>
+  );
+}
+
+export default function BusinessRegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto w-full max-w-md py-2">
+          <Card padding="lg" className="space-y-3">
+            <div className="h-10 w-10 animate-pulse rounded-xl bg-mint/15" />
+            <div className="h-6 w-48 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
+            <div className="h-4 w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800/60" />
+          </Card>
+        </div>
+      }
+    >
+      <BusinessRegisterForm />
+    </Suspense>
   );
 }
