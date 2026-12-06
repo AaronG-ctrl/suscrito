@@ -21,6 +21,7 @@ import {
   Search,
   Trash2,
   UserCog,
+  ZoomIn,
 } from "lucide-react";
 import {
   createB2BClientAction,
@@ -47,6 +48,10 @@ import {
   BusinessTeamSheet,
   type TeamMemberRow,
 } from "@/components/business/BusinessTeamSheet";
+import {
+  ProductImageLightbox,
+  type ProductPreviewItem,
+} from "@/components/business/ProductImageLightbox";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -270,6 +275,8 @@ export function BusinessPanelClient({
 }: BusinessPanelClientProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<PanelTab>("pedidos");
+  const [previewProduct, setPreviewProduct] =
+    useState<ProductPreviewItem | null>(null);
 
   function selectTab(nextTab: PanelTab) {
     setActiveTab(nextTab);
@@ -1530,11 +1537,34 @@ export function BusinessPanelClient({
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     {product.image_url ? (
-                      <img
-                        src={product.image_url}
-                        alt={product.name}
-                        className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700"
-                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewProduct({
+                            id: product.id,
+                            name: product.name,
+                            presentation: product.presentation,
+                            category: product.category,
+                            description: product.description,
+                            image_url: product.image_url!,
+                            priceUsd: sale,
+                          })
+                        }
+                        aria-label={`Ver foto ampliada de ${product.name}`}
+                        className="touch-manipulation group relative h-12 w-12 shrink-0 cursor-zoom-in overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700"
+                      >
+                        <img
+                          src={product.image_url}
+                          alt={product.name}
+                          className="h-full w-full object-contain p-0.5 transition-transform duration-200 group-hover:scale-105"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded bg-slate-900/65 text-white"
+                        >
+                          <ZoomIn className="h-2.5 w-2.5" />
+                        </span>
+                      </button>
                     ) : (
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-secondary dark:border-slate-700 dark:bg-slate-800">
                         <Package className="h-5 w-5" />
@@ -2356,6 +2386,11 @@ export function BusinessPanelClient({
           members={teamMembers}
         />
       )}
+
+      <ProductImageLightbox
+        product={previewProduct}
+        onClose={() => setPreviewProduct(null)}
+      />
     </div>
   );
 }

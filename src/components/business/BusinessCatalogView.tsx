@@ -23,9 +23,14 @@ import {
   Trash2,
   Utensils,
   X,
+  ZoomIn,
 } from "lucide-react";
 import { createB2BOrderAction } from "@/app/business/actions";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
+import {
+  ProductImageLightbox,
+  type ProductPreviewItem,
+} from "@/components/business/ProductImageLightbox";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -178,6 +183,8 @@ export function BusinessCatalogView({
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartHydrated, setCartHydrated] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [previewProduct, setPreviewProduct] =
+    useState<ProductPreviewItem | null>(null);
 
   const [businessName, setBusinessName] = useState(
     initialClientData?.businessName ?? ""
@@ -716,12 +723,36 @@ export function BusinessCatalogView({
               >
                 <div className="flex items-start gap-3">
                   {product.image_url ? (
-                    <img
-                      src={product.image_url}
-                      alt={product.name}
-                      loading="lazy"
-                      className="h-16 w-16 shrink-0 rounded-xl border border-slate-200/80 bg-white object-cover dark:border-slate-700"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewProduct({
+                          id: product.id,
+                          name: product.name,
+                          presentation: product.presentation,
+                          category: product.category,
+                          description: product.description,
+                          image_url: product.image_url!,
+                          priceUsd: baseUsd,
+                          priceBs: baseBs,
+                        })
+                      }
+                      aria-label={`Ver foto ampliada de ${product.name}`}
+                      className="touch-manipulation group relative h-16 w-16 shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-slate-200/80 bg-white transition-transform active:scale-95 dark:border-slate-700"
+                    >
+                      <img
+                        src={product.image_url}
+                        alt={product.name}
+                        loading="lazy"
+                        className="h-full w-full object-contain p-0.5 transition-transform duration-200 group-hover:scale-105"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-md bg-slate-900/65 text-white shadow-sm backdrop-blur-[1px]"
+                      >
+                        <ZoomIn className="h-3 w-3" />
+                      </span>
+                    </button>
                   ) : (
                     <div
                       aria-hidden="true"
@@ -1160,6 +1191,30 @@ export function BusinessCatalogView({
           </div>
         )}
       </BottomSheet>
+
+      <ProductImageLightbox
+        product={previewProduct}
+        onClose={() => setPreviewProduct(null)}
+        qtyInCart={previewProduct ? cart[previewProduct.id] ?? 0 : 0}
+        onAdd={
+          previewProduct
+            ? () =>
+                setProductQty(
+                  previewProduct.id,
+                  (cart[previewProduct.id] ?? 0) + 1
+                )
+            : undefined
+        }
+        onRemove={
+          previewProduct
+            ? () =>
+                setProductQty(
+                  previewProduct.id,
+                  Math.max(0, (cart[previewProduct.id] ?? 0) - 1)
+                )
+            : undefined
+        }
+      />
     </section>
   );
 }
