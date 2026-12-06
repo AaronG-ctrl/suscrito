@@ -6,6 +6,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Fixed
+- **Pantalla de bienvenida durante la redirección de sesión en `/`:**
+  - Ajustado `src/middleware.ts` para dejar pasar `/` con el header `x-suscrito-authenticated` cuando el usuario ya tiene sesión activa (evitando la redirección HTTP bloqueante que dejaba la pantalla en negro/oscuro mientras cargaba el panel).
+  - Creado `GET /api/auth/home` (`src/app/api/auth/home/route.ts`) para resolver la ruta de destino del usuario autenticado (`resolvePreferredReturnPath` + `suscrito_last_route`).
+  - Actualizados `src/app/page.tsx` y `src/components/landing/WelcomeFlow.tsx` para mostrar inmediatamente la pantalla de bienvenida animada (logo `SuscritoLogo`, nombre `"Suscrito"` e indicador `"Abriendo tu panel..."`) mientras se resuelve y carga el panel destino.
+
 ### Changed
 - **Suscrito Business (botón compacto de regreso a Hogar en `BusinessShell.tsx`):**
   - Reemplazado el selector dual `ModeSwitcher` en la cabecera de Business (`src/components/business/BusinessShell.tsx`) por un botón compacto con ícono de casita (`Home`) — y etiqueta `Hogar` oculta en móvil (`hidden sm:inline`) — con el mismo estilo visual del botón para pasar de Hogar a Business en `AppShell.tsx`.

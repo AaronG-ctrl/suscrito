@@ -1,14 +1,48 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Building2, CheckCircle2, ShieldCheck, Truck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Building2, CheckCircle2, Loader2, ShieldCheck, Truck } from "lucide-react";
 import { SuscritoLogo } from "@/components/brand/SuscritoLogo";
 import { ModeSwitcher } from "@/components/layout/ModeSwitcher";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
-export function WelcomeFlow() {
+interface WelcomeFlowProps {
+  autoRedirect?: boolean;
+}
+
+export function WelcomeFlow({ autoRedirect = false }: WelcomeFlowProps) {
+  const router = useRouter();
   const [stage, setStage] = useState<"cover" | "overview">("cover");
+  const [isRedirecting, setIsRedirecting] = useState(autoRedirect);
+
+  useEffect(() => {
+    if (!autoRedirect) return;
+    let cancelled = false;
+
+    async function redirectToHome() {
+      try {
+        const res = await fetch("/api/auth/home", { cache: "no-store" });
+        if (!res.ok) throw new Error("Failed to resolve home path");
+        const data = (await res.json()) as { path?: string | null };
+        if (!cancelled && data.path) {
+          router.replace(data.path);
+          return;
+        }
+      } catch {
+        // Fallback to normal welcome actions if session check fails
+      }
+      if (!cancelled) {
+        setIsRedirecting(false);
+      }
+    }
+
+    void redirectToHome();
+    return () => {
+      cancelled = true;
+    };
+  }, [autoRedirect, router]);
 
   if (stage === "cover") {
     return (
@@ -43,29 +77,42 @@ export function WelcomeFlow() {
 
         {/* Acciones ancladas abajo */}
         <div className="animate-rise-3 relative mx-auto w-full max-w-sm space-y-3 px-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            onClick={() => setStage("overview")}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-mint px-6 text-base font-bold text-ink shadow-[0_14px_34px_-8px_rgba(0,212,178,0.55)] transition-all hover:bg-mint-hover active:scale-[0.99]"
-          >
-            Comenzar
-            <ArrowRight className="h-5 w-5" />
-          </button>
+          {isRedirecting ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex h-14 items-center justify-center gap-2.5 text-sm font-medium text-white/80"
+            >
+              <Loader2 className="h-4 w-4 animate-spin text-mint" />
+              <span>Abriendo tu panel...</span>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setStage("overview")}
+                className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-mint px-6 text-base font-bold text-ink shadow-[0_14px_34px_-8px_rgba(0,212,178,0.55)] transition-all hover:bg-mint-hover active:scale-[0.99]"
+              >
+                Comenzar
+                <ArrowRight className="h-5 w-5" />
+              </button>
 
-          <Link
-            href="/login"
-            className="flex h-11 w-full items-center justify-center text-sm font-semibold text-white/80 transition-colors hover:text-white"
-          >
-            Ya tengo cuenta
-          </Link>
+              <Link
+                href="/login"
+                className="flex h-11 w-full items-center justify-center text-sm font-semibold text-white/80 transition-colors hover:text-white"
+              >
+                Ya tengo cuenta
+              </Link>
 
-          <Link
-            href="/business"
-            className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-mint transition-colors hover:bg-white/[0.12]"
-          >
-            <Building2 className="h-3.5 w-3.5" />
-            ¿Eres comercio o proveedor? Ir a Suscrito Business →
-          </Link>
+              <Link
+                href="/business"
+                className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-mint transition-colors hover:bg-white/[0.12]"
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                ¿Eres comercio o proveedor? Ir a Suscrito Business →
+              </Link>
+            </>
+          )}
         </div>
       </div>
     );
