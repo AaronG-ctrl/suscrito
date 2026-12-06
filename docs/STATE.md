@@ -23,6 +23,15 @@
 
 ---
 
+## En desarrollo (rama `feat/suscrito-business-foundation`)
+
+- **Fundación de Suscrito Business (coexistente con `v1.0.0` Hogar):**
+  - Migración Supabase `20261206164846_create_suscrito_business_foundation` con 13 tablas `b2b_*` (RLS habilitado, costos/mayoristas estrictamente privados, IVA opcional por pedido y abonos parciales de comercios y mayoristas) + seed inicial de **Insumos Fasano**.
+  - Tipos y helpers en `src/types/business.ts` y `src/lib/business.ts`.
+  - Navegación dual **Hogar ↔ Business** (`ModeSwitcher.tsx`, `WelcomeFlow.tsx`, `AppShell.tsx`, `middleware.ts` y `/login`) + rutas base `/business`, `/business/cuenta` y `/business/panel`.
+
+---
+
 ## Notas operativas vigentes
 
 - **WhatsApp Cloud API:** actualmente en modo simulación / enlace `wa.me` porque `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID` están vacíos en entorno.
@@ -33,8 +42,9 @@
 
 ## Backlog priorizado para próximas sesiones ("1 sesión = 1 cambio")
 
-1. **Conectar remoto Git (GitHub)** y subir `main` + tag `v1.0.0` para respaldo fuera de la máquina local.
-2. **Configurar ESLint flat config (`eslint.config.mjs`)** para que `npm.cmd run lint` corra de forma no interactiva dentro de `npm.cmd run check`.
-3. **Pruebas unitarias de lógica crítica** (`src/lib/pricing.ts` y `src/lib/geo.ts`).
-4. **Conectar WhatsApp Cloud API real** cuando las plantillas estén aprobadas en Meta (`WHATSAPP_ACCESS_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID`).
-5. **Integrar pruebas E2E o checklist automatizado** del flujo completo cliente → pago → ruta → PIN.
+1. **Sesión 2 Business — Catálogo real de Insumos Fasano:** extraer fotos del PDF, depurar lista de precios del CSV y poblar las 8 categorías en `b2b_products` + `b2b_product_costs`.
+2. **Sesión 3 Business — Catálogo visual + Carrito + "Repetir pedido" (`/business`):** buscador, categorías, foto + presentación + precio USD/Bs y checkout flexible (inmediato, contra entrega o crédito, con selector de IVA opcional).
+3. **Sesión 4 Business — Panel Proveedor (Pedidos y Cuentas por Cobrar en `/business/panel`):** gestión de pedidos, creación en nombre del cliente, edición rápida de precios/costos y registro de abonos parciales.
+4. **Sesión 5 Business — Mayoristas y Rentabilidad Mensual:** compras y abonos a mayoristas (por nota o saldo acumulado), gastos operativos y tablero mensual (*Ventas, Costos, Ganancia Neta y Caja Libre Real*).
+5. **Sesión 6 Business — Despacho GPS interno y recordatorios:** enlazar pedidos B2B con `DriverNavigationOverlay` / tracking en vivo y recordatorios por WhatsApp.
+6. **Mantenimiento base Suscrito (`v1.0.0`):** conectar remoto Git (GitHub), configurar `eslint.config.mjs`, pruebas unitarias (`pricing.ts`, `geo.ts`) y WhatsApp Cloud API real.

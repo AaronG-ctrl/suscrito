@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
+  Building2,
   CreditCard,
   Home,
   MapPin,
@@ -167,6 +168,14 @@ export function AppShell({ role, actualRole, userName, children }: AppShellProps
                 {userName}
               </span>
             )}
+            <Link
+              href="/business"
+              title="Cambiar a Suscrito Business"
+              className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-ocean transition-colors hover:border-mint/60 hover:bg-mint/10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-mint/50"
+            >
+              <Building2 className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+              <span className="hidden sm:inline">Business</span>
+            </Link>
             <Badge variant={role === "admin" ? "ai" : role === "comprador" ? "info" : "success"}>
               {ROLE_LABEL[role]}
             </Badge>

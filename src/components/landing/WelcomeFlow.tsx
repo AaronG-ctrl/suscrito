@@ -2,8 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, Building2, CheckCircle2, ShieldCheck, Truck } from "lucide-react";
 import { SuscritoLogo } from "@/components/brand/SuscritoLogo";
+import { ModeSwitcher } from "@/components/layout/ModeSwitcher";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export function WelcomeFlow() {
@@ -57,6 +58,14 @@ export function WelcomeFlow() {
           >
             Ya tengo cuenta
           </Link>
+
+          <Link
+            href="/business"
+            className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-mint transition-colors hover:bg-white/[0.12]"
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            ¿Eres comercio o proveedor? Ir a Suscrito Business →
+          </Link>
         </div>
       </div>
     );
@@ -69,9 +78,9 @@ export function WelcomeFlow() {
         className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_80%_45%_at_50%_-10%,rgba(0,212,178,0.10),transparent_70%)] dark:bg-[radial-gradient(ellipse_80%_45%_at_50%_-10%,rgba(0,212,178,0.12),transparent_70%)]"
       />
 
-      {/* Header puro con logo centrado */}
+      {/* Header con logo y switcher Hogar / Business */}
       <header className="sticky top-0 z-20 shrink-0 border-b border-slate-200/60 bg-white/80 backdrop-blur-md dark:border-slate-800/70 dark:bg-[#090f1a]/80">
-        <div className="mx-auto flex h-16 max-w-xl items-center justify-center px-5">
+        <div className="mx-auto flex h-16 max-w-xl items-center justify-between gap-3 px-5">
           <button
             type="button"
             onClick={() => setStage("cover")}
@@ -80,6 +89,7 @@ export function WelcomeFlow() {
           >
             <SuscritoLogo size="md" />
           </button>
+          <ModeSwitcher activeMode="hogar" compact />
         </div>
       </header>
 

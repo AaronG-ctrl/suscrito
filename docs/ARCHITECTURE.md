@@ -12,6 +12,8 @@ Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas
 | `/cliente/*` | `cliente` (o `admin`) | Dashboard de suscripción, onboarding IA (`onboarding`), pago y comprobante (`pagar/[id]`). |
 | `/comprador/*` | `comprador` (o `admin`) | Dashboard del comprador, billetera (`billetera`), compra en ruta (`ruta/[id]/comprar`) y reparto con GPS (`ruta/[id]/reparto`). |
 | `/admin/*` | `admin` | Panel operativo (`dashboard`) y simulador GPS de extremo a extremo (`gps-demo`). |
+| `/business`, `/business/cuenta` | Público / Comercio | Modalidad **Suscrito Business** (piloto Insumos Fasano): catálogo B2B y estado de cuenta transparente con saldo y abonos del comercio. |
+| `/business/panel` | Miembro B2B o `admin` | Panel privado del proveedor (protegido en `middleware.ts` + RLS): métricas de cobranza, mayoristas, gastos y rentabilidad mensual. |
 
 > El `matcher` de `src/middleware.ts` excluye `_next/static`, `_next/image`, `favicon.ico`, `manifest.webmanifest`, `icons/`, `api/` e imágenes estáticas; cada API route valida su propia autenticación o `CRON_SECRET`.
 
@@ -42,13 +44,16 @@ Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas
 - `src/components/cliente/`: `AddressMapPicker.tsx`, `LiveDeliveryMap.tsx`, `LiveDeliveryMapWrapper.tsx`, `OnboardingWizard.tsx`, `OrderRatingCard.tsx`, `PaymentCheckoutClient.tsx`, `SubscriptionControls.tsx`.
 - `src/components/comprador/`: `DriverLiveMap.tsx`, `RouteBuyClient.tsx`, `RouteCheckInButton.tsx`, `RouteDeliveryClient.tsx`, `ShopperProfileDocsClient.tsx`.
 - `src/components/ui/`: `Badge.tsx`, `BottomSheet.tsx` (`z-[1000]`), `Button.tsx`, `Card.tsx`, `Input.tsx`, `PwaInstallPrompt.tsx`, `ThemeToggle.tsx`.
+- `src/components/layout/`: `AppShell.tsx`, `LogoutButton.tsx`, `ModeSwitcher.tsx` (switcher dual Hogar ↔ Business).
+- `src/components/business/`: `BusinessShell.tsx`.
 - `src/lib/`:
   - `supabase/{client,server,admin}.ts`: clientes browser, server SSR y service-role admin.
+  - `business.ts`: cálculo de totales B2B con IVA opcional (`calculateB2BOrderTotals`), saldo pendiente (`calculateB2BOrderBalanceUsd`), proveedor activo (`getDefaultB2BSupplier`) y contexto de permisos (`getUserB2BContext`).
   - `pricing.ts`: cálculo de totales (`calculateOrderTotals`), tasa Bs (`usdToBs`), formato USD/Bs y meta-estados `ORDER_STATUS_META`.
   - `geo.ts`: `computeBearingDeg`, `distanceToPolylineKm`, `haversineKm`, `estimateEtaMinutes`, formatos de distancia/reloj y parsing de coordenadas en direcciones.
   - `mapStyle.ts`: tiles Esri World Street Map (`maxNativeZoom: 18`, `maxZoom: 20`), hook `useDocumentDark()`, pines HTML (`driverArrowHtml`, `destinationPinHtml`, `stopPinHtml`).
   - `bcv.ts`, `auth.ts`, `appUrl.ts`, `storageUpload.ts`, `wallets.ts`, `whatsapp/{client,templates}.ts`.
-- `src/types/`: `database.ts` (roles, estados, modelos de tablas) y `domain.ts` (contratos de IA, OCR y WhatsApp).
+- `src/types/`: `database.ts` (roles, estados, modelos de tablas Hogar), `business.ts` (modelos B2B y meta-estados) y `domain.ts` (contratos de IA, OCR y WhatsApp).
 
 ---
 
@@ -80,3 +85,4 @@ Todas las tablas en `public` tienen **RLS habilitado**:
 Migraciones registradas en Supabase:
 1. `20261206035818_harden_security_definer_and_storage_limits`
 2. `20261206052943_add_live_gps_tracking_to_routes`
+3. `20261206164846_create_suscrito_business_foundation` — 13 tablas `b2b_*` con RLS (`b2b_suppliers`, `b2b_supplier_members`, `b2b_wholesalers`, `b2b_products`, `b2b_product_costs`, `b2b_clients`, `b2b_orders`, `b2b_order_items`, `b2b_order_item_costs`, `b2b_client_payments`, `b2b_wholesaler_purchases`, `b2b_wholesaler_payments`, `b2b_expenses`) y seed inicial de `Insumos Fasano`.
