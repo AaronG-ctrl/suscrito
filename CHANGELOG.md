@@ -7,6 +7,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed
+- **Desplazamiento horizontal en PC para las categorías del catálogo Business (`src/components/business/BusinessCatalogView.tsx`):**
+  - Agregados botones de desplazamiento lateral (`ChevronLeft` / `ChevronRight`, visibles solo en pantallas `md:` cuando existe desbordamiento) y soporte de rueda del mouse vertical (`wheel`) para recorrer las categorías horizontalmente en la versión web de escritorio, manteniendo intacto el comportamiento táctil en móvil.
 - **Barra flotante del carrito y botones con estilo fijo en modo oscuro al cambiar entre modo día y modo oscuro:**
   - Actualizada la barra flotante del total del carrito en `src/components/business/BusinessCatalogView.tsx` para responder al tema activo (`bg-white/95 text-ocean` en modo día y `dark:bg-[#0A2540]/95 dark:text-white` en modo oscuro).
   - Corregida la trampa de especificidad CSS en `src/app/globals.css` (`:where(html.dark) .bg-ocean`) para que las utilidades `dark:bg-*` no queden anuladas, y actualizados los botones/controles afectados en `src/components/ui/PwaInstallPrompt.tsx`, `src/components/cliente/LiveDeliveryMap.tsx` y `src/components/cliente/PaymentCheckoutClient.tsx`.

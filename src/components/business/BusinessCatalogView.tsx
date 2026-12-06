@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Box,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CupSoda,
   LogIn,
   MessageCircle,
@@ -305,6 +307,57 @@ export function BusinessCatalogView({
       setSelectedCategory("TODOS");
     }
   }, [categoryCounts, selectedCategory]);
+
+  const categoryScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollCategoriesLeft, setCanScrollCategoriesLeft] = useState(false);
+  const [canScrollCategoriesRight, setCanScrollCategoriesRight] =
+    useState(false);
+
+  const updateCategoryScrollState = useCallback(() => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    setCanScrollCategoriesLeft(el.scrollLeft > 2);
+    setCanScrollCategoriesRight(
+      el.scrollLeft + el.clientWidth < el.scrollWidth - 2
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+
+    updateCategoryScrollState();
+
+    const handleWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && event.deltaY !== 0) {
+        event.preventDefault();
+        el.scrollLeft += event.deltaY;
+      }
+    };
+
+    el.addEventListener("wheel", handleWheel, { passive: false });
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updateCategoryScrollState())
+        : null;
+    resizeObserver?.observe(el);
+
+    return () => {
+      el.removeEventListener("wheel", handleWheel);
+      resizeObserver?.disconnect();
+    };
+  }, [categoryCounts, updateCategoryScrollState]);
+
+  const scrollCategoriesBy = (direction: "left" | "right") => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    el.scrollBy({
+      left: direction === "left" ? -240 : 240,
+      behavior: "smooth",
+    });
+  };
 
   const filteredProducts = useMemo(() => {
     const query = normalizeText(searchQuery);
@@ -639,44 +692,74 @@ export function BusinessCatalogView({
       </Card>
 
       {/* Pills horizontales de categorías */}
-      <div
-        role="tablist"
-        aria-label="Categorías del catálogo"
-        className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={selectedCategory === "TODOS"}
-          onClick={() => setSelectedCategory("TODOS")}
-          className={`touch-manipulation shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition-colors ${
-            selectedCategory === "TODOS"
-              ? "border-mint bg-mint font-bold text-ink shadow-sm"
-              : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
-          }`}
-        >
-          Todos ({scopedProducts.length})
-        </button>
-
-        {categoryCounts.map(({ category, count }) => {
-          const isActive = selectedCategory === category;
-          return (
+      <div className="relative">
+        {canScrollCategoriesLeft && (
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 hidden items-center bg-gradient-to-r from-snow via-snow/90 to-transparent pr-4 pb-1 dark:from-slate-950 dark:via-slate-950/90 md:flex">
             <button
-              key={category}
               type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setSelectedCategory(category)}
-              className={`touch-manipulation shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition-colors ${
-                isActive
-                  ? "border-mint bg-mint font-bold text-ink shadow-sm"
-                  : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
-              }`}
+              onClick={() => scrollCategoriesBy("left")}
+              aria-label="Desplazar categorías a la izquierda"
+              className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-ocean shadow-sm transition-colors hover:border-mint hover:bg-mint/15 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 dark:hover:border-mint"
             >
-              {category} ({count})
+              <ChevronLeft className="h-4 w-4" />
             </button>
-          );
-        })}
+          </div>
+        )}
+
+        <div
+          ref={categoryScrollRef}
+          onScroll={updateCategoryScrollState}
+          role="tablist"
+          aria-label="Categorías del catálogo"
+          className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedCategory === "TODOS"}
+            onClick={() => setSelectedCategory("TODOS")}
+            className={`touch-manipulation shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition-colors ${
+              selectedCategory === "TODOS"
+                ? "border-mint bg-mint font-bold text-ink shadow-sm"
+                : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
+            }`}
+          >
+            Todos ({scopedProducts.length})
+          </button>
+
+          {categoryCounts.map(({ category, count }) => {
+            const isActive = selectedCategory === category;
+            return (
+              <button
+                key={category}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setSelectedCategory(category)}
+                className={`touch-manipulation shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition-colors ${
+                  isActive
+                    ? "border-mint bg-mint font-bold text-ink shadow-sm"
+                    : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
+                }`}
+              >
+                {category} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        {canScrollCategoriesRight && (
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden items-center bg-gradient-to-l from-snow via-snow/90 to-transparent pl-4 pb-1 dark:from-slate-950 dark:via-slate-950/90 md:flex">
+            <button
+              type="button"
+              onClick={() => scrollCategoriesBy("right")}
+              aria-label="Desplazar categorías a la derecha"
+              className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-ocean shadow-sm transition-colors hover:border-mint hover:bg-mint/15 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 dark:hover:border-mint"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Listado de productos */}
