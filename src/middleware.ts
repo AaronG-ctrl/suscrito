@@ -86,7 +86,19 @@ export async function middleware(request: NextRequest) {
     return redirectWithCookies(loginUrl);
   }
 
-  if (user && (matchedProtected || isAuthPage || isWelcomePage)) {
+  if (user && isWelcomePage) {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-suscrito-authenticated", "1");
+    const nextWithAuthHeader = NextResponse.next({
+      request: { headers: requestHeaders },
+    });
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      nextWithAuthHeader.cookies.set(cookie);
+    });
+    return nextWithAuthHeader;
+  }
+
+  if (user && (matchedProtected || isAuthPage)) {
     const { data: profile } = await supabase
       .from("users")
       .select("role")
@@ -97,10 +109,8 @@ export async function middleware(request: NextRequest) {
       profile?.role ??
       ((user.user_metadata?.role as UserRole | undefined) || "cliente");
 
-    if (isAuthPage || isWelcomePage) {
-      const redirectParam = isAuthPage
-        ? request.nextUrl.searchParams.get("redirect")
-        : null;
+    if (isAuthPage) {
+      const redirectParam = request.nextUrl.searchParams.get("redirect");
       const savedRoute = request.cookies.get(LAST_ROUTE_COOKIE)?.value ?? null;
       const homeUrl = request.nextUrl.clone();
       homeUrl.pathname = await resolvePreferredReturnPath(
