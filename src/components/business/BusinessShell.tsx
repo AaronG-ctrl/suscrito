@@ -152,8 +152,13 @@ export function BusinessShell({
             className="flex min-w-0 shrink-0 items-center gap-1.5"
           >
             <SuscritoLogo size="sm" variant="icon" />
-            <span className="text-sm font-extrabold tracking-tight text-ocean sm:text-base dark:text-slate-100">
-              Suscrito
+            <span className="flex items-center gap-1.5">
+              <span className="text-sm font-extrabold tracking-tight text-ocean sm:text-base dark:text-slate-100">
+                Suscrito
+              </span>
+              <span className="rounded-md bg-mint/15 px-1.5 py-0.5 text-[10px] font-bold tracking-tight text-mint-hover sm:text-[11px] dark:bg-mint/15 dark:text-mint">
+                Business
+              </span>
             </span>
           </Link>
 

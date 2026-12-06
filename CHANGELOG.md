@@ -15,6 +15,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Actualizados `src/app/page.tsx` y `src/components/landing/WelcomeFlow.tsx` para mostrar inmediatamente la pantalla de bienvenida animada (logo `SuscritoLogo`, nombre `"Suscrito"` e indicador `"Abriendo tu panel..."`) mientras se resuelve y carga el panel destino.
 
 ### Changed
+- **Suscrito Business (etiqueta `Business` en la cabecera de `BusinessShell.tsx`):**
+  - Agregada la insignia `Business` junto al logo `SuscritoLogo` y el texto `Suscrito` en la cabecera de Suscrito Business (`src/components/business/BusinessShell.tsx`).
 - **Suscrito Business (`/business/panel` — navegación inferior y pestaña Resumen en Insumos Fasano):**
   - Movido el menú principal del proveedor (`Pedidos`, `Comercios`, `Catálogo`, `Finanzas`) desde la parte superior de `BusinessPanelClient.tsx` a la barra de navegación inferior en `BusinessShell.tsx`, homologado con el mismo estilo de botones e íconos pill del resto de la app (`AppShell.tsx` y vista cliente Business) y sincronizado mediante `?tab=` y evento `suscrito:business-panel-tab`.
   - Movido el bloque de KPIs principales (`Por cobrar`, `Por pagar mayoristas`, `Ganancia mes`, `Caja libre`) a una nueva opción **Resumen** en dicha barra inferior para despejar la vista principal del panel.
