@@ -90,7 +90,7 @@ export function PwaInstallPrompt() {
       className="fixed bottom-4 left-4 right-4 z-50 mx-auto max-w-md rounded-2xl border border-ocean/15 bg-white p-3.5 shadow-lg dark:border-slate-700 dark:bg-slate-900"
     >
       <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ocean text-white dark:bg-mint dark:text-ink">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-mint/15 text-mint-hover dark:bg-mint dark:text-ink">
           {showIosGuide ? <Share className="h-4 w-4" /> : <Download className="h-4 w-4" />}
         </div>
 
@@ -108,7 +108,7 @@ export function PwaInstallPrompt() {
             <button
               type="button"
               onClick={handleInstall}
-              className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-ocean px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-ocean/90 dark:bg-mint dark:text-ink dark:hover:bg-mint-hover"
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-mint px-3 py-1.5 text-xs font-bold text-ink transition hover:bg-mint-hover"
             >
               <Download className="h-3.5 w-3.5" />
               Instalar

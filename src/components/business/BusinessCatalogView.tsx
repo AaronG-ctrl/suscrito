@@ -854,9 +854,9 @@ export function BusinessCatalogView({
       {/* Barra flotante del carrito */}
       {cartSummary.itemsCount > 0 && (
         <div className="fixed inset-x-0 bottom-[68px] z-30 px-4 sm:bottom-20">
-          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-2xl border border-mint/50 bg-[#0A2540] px-4 py-3 text-white shadow-xl">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-2xl border border-mint/50 bg-white/95 px-4 py-3 text-ocean shadow-xl backdrop-blur dark:border-mint/50 dark:bg-[#0A2540]/95 dark:text-white">
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs font-semibold text-mint">
+              <div className="flex items-center gap-2 text-xs font-semibold text-mint-hover dark:text-mint">
                 <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
                 <span>
                   {cartSummary.totalUnits}{" "}
@@ -866,10 +866,10 @@ export function BusinessCatalogView({
                 </span>
               </div>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-                <span className="price text-base font-extrabold text-white">
+                <span className="price text-base font-extrabold text-ocean dark:text-white">
                   {formatUsd(cartSummary.subtotalUsd)}
                 </span>
-                <span className="price text-xs text-slate-300">
+                <span className="price text-xs text-secondary dark:text-slate-300">
                   {formatBs(cartSummary.subtotalBs)}
                 </span>
               </div>
