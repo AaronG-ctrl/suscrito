@@ -399,8 +399,8 @@ export function PaymentCheckoutClient({
               onClick={() => setPaymentTab("pago_movil")}
               className={`h-9 rounded-lg text-xs font-bold transition-colors ${
                 paymentTab === "pago_movil"
-                  ? "bg-ocean text-white shadow-sm"
-                  : "text-secondary hover:text-ocean"
+                  ? "bg-mint text-ink shadow-sm"
+                  : "text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               Pago Móvil (Bs.)
@@ -410,8 +410,8 @@ export function PaymentCheckoutClient({
               onClick={() => setPaymentTab("binance")}
               className={`h-9 rounded-lg text-xs font-bold transition-colors ${
                 paymentTab === "binance"
-                  ? "bg-ocean text-white shadow-sm"
-                  : "text-secondary hover:text-ocean"
+                  ? "bg-mint text-ink shadow-sm"
+                  : "text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
               }`}
             >
               Binance Pay (USDT)

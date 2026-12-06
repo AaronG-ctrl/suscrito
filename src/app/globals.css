@@ -206,7 +206,7 @@ html.dark .text-secondary {
   color: #94a3b8;
 }
 
-html.dark .bg-ocean {
+:where(html.dark) .bg-ocean {
   background-color: #0f2440;
   border-color: #24334d;
 }

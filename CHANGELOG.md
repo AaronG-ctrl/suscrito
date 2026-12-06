@@ -7,6 +7,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed
+- **Barra flotante del carrito y botones con estilo fijo en modo oscuro al cambiar entre modo día y modo oscuro:**
+  - Actualizada la barra flotante del total del carrito en `src/components/business/BusinessCatalogView.tsx` para responder al tema activo (`bg-white/95 text-ocean` en modo día y `dark:bg-[#0A2540]/95 dark:text-white` en modo oscuro).
+  - Corregida la trampa de especificidad CSS en `src/app/globals.css` (`:where(html.dark) .bg-ocean`) para que las utilidades `dark:bg-*` no queden anuladas, y actualizados los botones/controles afectados en `src/components/ui/PwaInstallPrompt.tsx`, `src/components/cliente/LiveDeliveryMap.tsx` y `src/components/cliente/PaymentCheckoutClient.tsx`.
 - **Caída en `/business` por invocación de helper en módulo `"use client"` (`src/app/business/page.tsx`):**
   - Extraídas `normalizeVenezuelanWhatsappDigits`, `buildB2BWhatsappUrl` y `B2BWhatsappChannel` desde `BusinessWhatsappChannels.tsx` (`"use client"`) hacia el módulo compartido `src/lib/b2bWhatsapp.ts` para permitir su uso seguro en Server Components.
 - **Pantalla de bienvenida durante la redirección de sesión en `/`:**

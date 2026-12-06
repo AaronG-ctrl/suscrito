@@ -374,7 +374,7 @@ export function LiveDeliveryMap({
             type="button"
             onClick={handleRecenter}
             aria-label="Centrar mapa"
-            className="absolute right-2.5 top-2.5 z-[400] flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-[#0A2540]/90 text-white shadow-sm hover:bg-[#0A2540]"
+            className="absolute right-2.5 top-2.5 z-[400] flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white/95 text-ocean shadow-sm hover:bg-white dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100 dark:hover:bg-slate-900"
           >
             <Crosshair className="h-4 w-4" />
           </button>
