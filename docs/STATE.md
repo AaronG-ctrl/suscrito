@@ -2,7 +2,7 @@
 
 > **Última actualización:** 2026-12-06  
 > **Versión estable:** `v1.0.0` (rama `main`, tag `v1.0.0`)  
-> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_2gk1n29Vy4Cr8hncuSHkibL4fKbp` — incluye Suscrito Hogar `v1.0.0` + Fundación Suscrito Business)  
+> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_Hu8GubBDDynxarQBGD7vuTystUr8` — Suscrito Hogar `v1.0.0` + Fundación y Catálogo real de Insumos Fasano)  
 > **Supabase:** `tqtoukpnlgztcttrxcsh` (9 tablas en `public`, todas con RLS activo)
 
 ---
@@ -23,12 +23,13 @@
 
 ---
 
-## En desarrollo (rama `feat/b2b-insumos-fasano-catalog`)
+## En desarrollo (rama `feat/b2b-cart-checkout-repeat`)
 
-- **Sesión 1 integrada y desplegada en `main`:** fundación Suscrito Business (13 tablas `b2b_*` con RLS, switcher dual Hogar ↔ Business, rutas `/business`, `/business/cuenta` y `/business/panel`) en vivo en `https://suscrito-omega.vercel.app`.
-- **Sesión 2 (en rama `feat/b2b-insumos-fasano-catalog`):**
-  - Catálogo real de **Insumos Fasano** poblado en Supabase (`77` productos en `8` categorías en `b2b_products` + `77` registros inicializados en `b2b_product_costs` vía `scripts/seed-insumos-fasano.mjs`) y bucket público `b2b_product_images`.
-  - Explorador interactivo `BusinessCatalogView` en `/business` con buscador en vivo, pills por categoría, conversión automática USD + Bs. (tasa BCV) y selector **Nota de entrega (sin IVA) ↔ Factura fiscal (+16% IVA)**.
+- **Sesiones 1 y 2 integradas y desplegadas en `main`:** fundación Suscrito Business + catálogo real de **Insumos Fasano** (`77` productos en `8` categorías, tasa BCV en vivo, selector IVA opcional) en vivo en `https://suscrito-omega.vercel.app/business`.
+- **Sesión 3 (en rama `feat/b2b-cart-checkout-repeat`):**
+  - Carrito persistente (`localStorage`), barra flotante de resumen y `BottomSheet` de checkout flexible (`Contra entrega`, `A crédito / Abonos`, `Pago inmediato` + selector IVA opcional).
+  - Server Action `createB2BOrderAction` (`src/app/business/actions.ts`) con validación de precios en servidor, auto-registro/actualización en `b2b_clients`, creación de `b2b_orders` + `b2b_order_items` y snapshot privado de costos en `b2b_order_item_costs`.
+  - Botón **"Repetir último pedido"** en `/business` y **"Repetir pedido"** (`/business?repeat=<orderId>`) desde `/business/cuenta`, más fallback para invitados con envío por WhatsApp o login sin perder el carrito.
 
 ---
 
@@ -42,8 +43,7 @@
 
 ## Backlog priorizado para próximas sesiones ("1 sesión = 1 cambio")
 
-1. **Sesión 3 Business — Carrito, Checkout flexible y "Repetir pedido" (`/business`):** agregar cantidades al carrito, elegir modalidad (`Inmediato`, `Contra entrega`, `A crédito`), IVA opcional, guardar pedido y repetir el último pedido en 1 toque.
-2. **Sesión 4 Business — Panel Proveedor (Pedidos, Catálogo/Costos y Cuentas por Cobrar en `/business/panel`):** crear pedidos en nombre del cliente, editar precios/costos privados, subir fotos a `b2b_product_images` y registrar abonos parciales.
-3. **Sesión 5 Business — Mayoristas y Rentabilidad Mensual:** compras y abonos a mayoristas (por nota o saldo acumulado), gastos operativos y tablero mensual (*Ventas, Costos, Ganancia Neta y Caja Libre Real*).
-4. **Sesión 6 Business — Despacho GPS interno y recordatorios:** enlazar pedidos B2B con `DriverNavigationOverlay` / tracking en vivo y recordatorios por WhatsApp.
-5. **Mantenimiento base Suscrito (`v1.0.0`):** conectar remoto Git (GitHub), configurar `eslint.config.mjs`, pruebas unitarias (`pricing.ts`, `geo.ts`) y WhatsApp Cloud API real.
+1. **Sesión 4 Business — Panel Proveedor (Pedidos, Catálogo/Costos y Cuentas por Cobrar en `/business/panel`):** crear pedidos en nombre del cliente, editar precios/costos privados, subir fotos a `b2b_product_images` y registrar abonos parciales.
+2. **Sesión 5 Business — Mayoristas y Rentabilidad Mensual:** compras y abonos a mayoristas (por nota o saldo acumulado), gastos operativos y tablero mensual (*Ventas, Costos, Ganancia Neta y Caja Libre Real*).
+3. **Sesión 6 Business — Despacho GPS interno y recordatorios:** enlazar pedidos B2B con `DriverNavigationOverlay` / tracking en vivo y recordatorios por WhatsApp.
+4. **Mantenimiento base Suscrito (`v1.0.0`):** conectar remoto Git (GitHub), configurar `eslint.config.mjs`, pruebas unitarias (`pricing.ts`, `geo.ts`) y WhatsApp Cloud API real.

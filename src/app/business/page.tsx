@@ -7,17 +7,27 @@ import {
   Phone,
   ReceiptText,
 } from "lucide-react";
-import { BusinessCatalogView } from "@/components/business/BusinessCatalogView";
+import {
+  BusinessCatalogView,
+  type B2BAutoRepeatOrder,
+  type B2BLastOrderSummary,
+  type InitialB2BClientData,
+} from "@/components/business/BusinessCatalogView";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { getLiveBcvRate } from "@/lib/bcv";
 import { getDefaultB2BSupplier, getUserB2BContext } from "@/lib/business";
 import { createClient } from "@/lib/supabase/server";
-import type { B2BProduct } from "@/types/business";
+import type { B2BOrder, B2BOrderItem, B2BProduct } from "@/types/business";
 
 export const dynamic = "force-dynamic";
 
-export default async function BusinessHomePage() {
+export default async function BusinessHomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ repeat?: string }>;
+}) {
+  const { repeat } = await searchParams;
   const supplier = await getDefaultB2BSupplier();
   const [context, bcv] = await Promise.all([
     getUserB2BContext(supplier?.id ?? null),
@@ -26,6 +36,8 @@ export default async function BusinessHomePage() {
   const supabase = await createClient();
 
   let products: B2BProduct[] = [];
+  let lastOrder: B2BLastOrderSummary | null = null;
+  let autoRepeatOrder: B2BAutoRepeatOrder | null = null;
 
   if (supplier) {
     const { data: productRows } = await supabase
@@ -37,7 +49,115 @@ export default async function BusinessHomePage() {
       .order("name", { ascending: true });
 
     products = (productRows ?? []) as B2BProduct[];
+
+    if (context.clientProfile) {
+      const { data: latestOrder } = await supabase
+        .from("b2b_orders")
+        .select("id, order_number, created_at, includes_iva, payment_modality")
+        .eq("client_id", context.clientProfile.id)
+        .neq("delivery_status", "CANCELADO")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle<
+          Pick<
+            B2BOrder,
+            "id" | "order_number" | "created_at" | "includes_iva" | "payment_modality"
+          >
+        >();
+
+      if (latestOrder) {
+        const { data: latestItems } = await supabase
+          .from("b2b_order_items")
+          .select("product_id, product_name, presentation, qty")
+          .eq("order_id", latestOrder.id)
+          .order("created_at", { ascending: true });
+
+        const validItems = (
+          (latestItems ?? []) as Array<
+            Pick<B2BOrderItem, "product_id" | "product_name" | "presentation" | "qty">
+          >
+        ).filter((i): i is typeof i & { product_id: string } => Boolean(i.product_id));
+
+        if (validItems.length > 0) {
+          lastOrder = {
+            id: latestOrder.id,
+            orderNumber: latestOrder.order_number,
+            createdAt: latestOrder.created_at,
+            includesIva: latestOrder.includes_iva,
+            paymentModality: latestOrder.payment_modality,
+            items: validItems.map((i) => ({
+              productId: i.product_id,
+              productName: i.product_name,
+              presentation: i.presentation,
+              qty: i.qty,
+            })),
+          };
+        }
+      }
+
+      const repeatId = repeat?.trim();
+      if (repeatId) {
+        const { data: requestedOrder } = await supabase
+          .from("b2b_orders")
+          .select("id, order_number, includes_iva, payment_modality")
+          .eq("id", repeatId)
+          .eq("client_id", context.clientProfile.id)
+          .maybeSingle<
+            Pick<
+              B2BOrder,
+              "id" | "order_number" | "includes_iva" | "payment_modality"
+            >
+          >();
+
+        if (requestedOrder) {
+          const { data: requestedItems } = await supabase
+            .from("b2b_order_items")
+            .select("product_id, qty")
+            .eq("order_id", requestedOrder.id)
+            .order("created_at", { ascending: true });
+
+          const repeatItems = (
+            (requestedItems ?? []) as Array<Pick<B2BOrderItem, "product_id" | "qty">>
+          )
+            .filter((i): i is { product_id: string; qty: number } =>
+              Boolean(i.product_id)
+            )
+            .map((i) => ({ productId: i.product_id, qty: i.qty }));
+
+          if (repeatItems.length > 0) {
+            autoRepeatOrder = {
+              id: requestedOrder.id,
+              orderNumber: requestedOrder.order_number,
+              includesIva: requestedOrder.includes_iva,
+              paymentModality: requestedOrder.payment_modality,
+              items: repeatItems,
+            };
+          }
+        }
+      }
+    }
   }
+
+  const initialClientData: InitialB2BClientData | null = context.current
+    ? {
+        businessName:
+          context.clientProfile?.business_name ??
+          context.current.profile?.full_name ??
+          "",
+        contactName:
+          context.clientProfile?.contact_name ??
+          context.current.profile?.full_name ??
+          "",
+        phone:
+          context.clientProfile?.phone ?? context.current.profile?.phone ?? "",
+        rif: context.clientProfile?.rif ?? "",
+        address:
+          context.clientProfile?.address ??
+          context.current.profile?.address ??
+          "",
+        defaultRequiresIva: Boolean(context.clientProfile?.default_requires_iva),
+      }
+    : null;
 
   return (
     <div className="space-y-4">
@@ -50,7 +170,8 @@ export default async function BusinessHomePage() {
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="success">Catálogo vigente</Badge>
             <Badge variant="info">
-              {products.length} productos · IVA opcional ({Number(supplier?.default_iva_pct ?? 16).toFixed(0)}%)
+              {products.length} productos · IVA opcional (
+              {Number(supplier?.default_iva_pct ?? 16).toFixed(0)}%)
             </Badge>
           </div>
 
@@ -76,7 +197,9 @@ export default async function BusinessHomePage() {
             <span className="inline-flex items-center gap-1">
               <Phone className="h-3.5 w-3.5 text-mint" />
               {supplier?.whatsapp_primary ?? "0412-0156213"}
-              {supplier?.whatsapp_secondary ? ` / ${supplier.whatsapp_secondary}` : ""}
+              {supplier?.whatsapp_secondary
+                ? ` / ${supplier.whatsapp_secondary}`
+                : ""}
             </span>
           </div>
 
@@ -104,11 +227,16 @@ export default async function BusinessHomePage() {
       </Card>
 
       <BusinessCatalogView
+        supplierId={supplier?.id ?? ""}
         products={products}
         tasaBcv={bcv.tasaBcv}
         ivaPct={Number(supplier?.default_iva_pct ?? 16)}
         whatsappPrimary={supplier?.whatsapp_primary ?? null}
         supplierName={supplier?.name ?? "Insumos Fasano"}
+        isAuthenticated={Boolean(context.current)}
+        initialClientData={initialClientData}
+        lastOrder={lastOrder}
+        autoRepeatOrder={autoRepeatOrder}
       />
     </div>
   );

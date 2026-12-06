@@ -7,6 +7,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Added
+- **Suscrito Business (Sesión 3 — Carrito, Checkout Flexible y Repetir Pedido):**
+  - Carrito persistente (`localStorage`) sobre el catálogo de `/business` con steppers táctiles, barra flotante de resumen y `BottomSheet` de checkout con selector fiscal (`Nota de entrega` vs. `Factura fiscal +16% IVA`) y modalidad de pago (`Contra entrega`, `A crédito / Abonos`, `Pago inmediato`).
+  - Server Action `createB2BOrderAction` (`src/app/business/actions.ts`) con validación de precios en servidor, auto-registro/actualización en `b2b_clients`, PIN de entrega y snapshot privado de costos en `b2b_order_item_costs`.
+  - Flujo **"Repetir último pedido"** en `/business` y **"Repetir pedido"** (`/business?repeat=<orderId>`) desde `/business/cuenta`, además de respaldo por WhatsApp para invitados.
 - **Suscrito Business (Sesión 2 — Catálogo real Insumos Fasano):** script idempotente `scripts/seed-insumos-fasano.mjs` que carga los 77 productos reales en 8 categorías en `b2b_products`, inicializa `b2b_product_costs` y crea el bucket público `b2b_product_images`.
 - Explorador interactivo `BusinessCatalogView` en `/business` con buscador en vivo, filtro por las 8 categorías, precios duales USD / Bs. (tasa BCV en vivo) y selector **Nota de entrega (sin IVA) ↔ Factura fiscal (+16% IVA)**.
 - **Suscrito Business (Sesión 1 — Fundación):** esquema en Supabase con 13 tablas `b2b_*` con RLS habilitado (costos y mayoristas aislados para el proveedor, entregas y cobranzas desacopladas, IVA opcional por pedido y abonos parciales de comercios y mayoristas) + seed inicial de **Insumos Fasano**.

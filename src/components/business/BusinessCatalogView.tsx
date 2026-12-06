@@ -1,23 +1,42 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
   Box,
+  CheckCircle2,
   CupSoda,
+  LogIn,
   MessageCircle,
+  Minus,
   Package,
+  Plus,
+  RotateCcw,
   ScrollText,
   Search,
   Shield,
   ShoppingBag,
+  ShoppingCart,
   Sparkles,
+  Trash2,
   Utensils,
   X,
 } from "lucide-react";
+import { createB2BOrderAction } from "@/app/business/actions";
 import { Badge } from "@/components/ui/Badge";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
-import type { B2BProduct } from "@/types/business";
+import {
+  B2B_PAYMENT_MODALITY_LABELS,
+  type B2BPaymentModality,
+  type B2BProduct,
+} from "@/types/business";
+
+const CART_STORAGE_KEY = "suscrito_b2b_cart_v1";
 
 const CATEGORY_ORDER = [
   "Envases y contenedores",
@@ -43,6 +62,12 @@ const CATEGORY_ICON_MAP: Record<string, CategoryIconComponent> = {
   Limpieza: Sparkles,
 };
 
+const MODALITY_DESCRIPTIONS: Record<B2BPaymentModality, string> = {
+  CONTRA_ENTREGA: "Pagas al recibir tu mercancía.",
+  CREDITO: "Despacho hoy y pagas por abonos o al plazo acordado.",
+  INMEDIATO: "Pagas por adelantado al confirmar el pedido.",
+};
+
 function normalizeText(value: string): string {
   return value
     .normalize("NFD")
@@ -51,24 +76,154 @@ function normalizeText(value: string): string {
     .trim();
 }
 
+export interface InitialB2BClientData {
+  businessName: string;
+  contactName: string;
+  phone: string;
+  rif: string;
+  address: string;
+  defaultRequiresIva: boolean;
+}
+
+export interface B2BLastOrderSummary {
+  id: string;
+  orderNumber: number;
+  createdAt: string;
+  includesIva: boolean;
+  paymentModality: B2BPaymentModality;
+  items: Array<{
+    productId: string;
+    productName: string;
+    presentation: string;
+    qty: number;
+  }>;
+}
+
+export interface B2BAutoRepeatOrder {
+  id: string;
+  orderNumber: number;
+  includesIva: boolean;
+  paymentModality: B2BPaymentModality;
+  items: Array<{ productId: string; qty: number }>;
+}
+
 interface BusinessCatalogViewProps {
+  supplierId: string;
   products: B2BProduct[];
   tasaBcv: number;
   ivaPct: number;
   whatsappPrimary: string | null;
   supplierName: string;
+  isAuthenticated: boolean;
+  initialClientData?: InitialB2BClientData | null;
+  lastOrder?: B2BLastOrderSummary | null;
+  autoRepeatOrder?: B2BAutoRepeatOrder | null;
+}
+
+interface SubmittedOrderConfirmation {
+  orderId: string;
+  orderNumber: number;
+  deliveryPin: string;
+  totalUsd: number;
+  totalBs: number;
+  summaryLines: string[];
 }
 
 export function BusinessCatalogView({
+  supplierId,
   products,
   tasaBcv,
   ivaPct,
   whatsappPrimary,
   supplierName,
+  isAuthenticated,
+  initialClientData,
+  lastOrder,
+  autoRepeatOrder,
 }: BusinessCatalogViewProps) {
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("TODOS");
-  const [includesIva, setIncludesIva] = useState(false);
+  const [includesIva, setIncludesIva] = useState<boolean>(
+    Boolean(initialClientData?.defaultRequiresIva)
+  );
+  const [paymentModality, setPaymentModality] =
+    useState<B2BPaymentModality>("CONTRA_ENTREGA");
+
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cartHydrated, setCartHydrated] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+
+  const [businessName, setBusinessName] = useState(
+    initialClientData?.businessName ?? ""
+  );
+  const [contactName, setContactName] = useState(
+    initialClientData?.contactName ?? ""
+  );
+  const [phone, setPhone] = useState(initialClientData?.phone ?? "");
+  const [rif, setRif] = useState(initialClientData?.rif ?? "");
+  const [deliveryAddress, setDeliveryAddress] = useState(
+    initialClientData?.address ?? ""
+  );
+  const [notes, setNotes] = useState("");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submittedOrder, setSubmittedOrder] =
+    useState<SubmittedOrderConfirmation | null>(null);
+
+  const productsById = useMemo(() => {
+    const map = new Map<string, B2BProduct>();
+    for (const p of products) map.set(p.id, p);
+    return map;
+  }, [products]);
+
+  useEffect(() => {
+    if (autoRepeatOrder && autoRepeatOrder.items.length > 0) {
+      const nextCart: Record<string, number> = {};
+      for (const item of autoRepeatOrder.items) {
+        if (productsById.has(item.productId) && item.qty > 0) {
+          nextCart[item.productId] = Math.min(500, Math.round(item.qty));
+        }
+      }
+      if (Object.keys(nextCart).length > 0) {
+        setCart(nextCart);
+        setIncludesIva(autoRepeatOrder.includesIva);
+        setPaymentModality(autoRepeatOrder.paymentModality);
+        setSubmittedOrder(null);
+        setCheckoutOpen(true);
+        setCartHydrated(true);
+        return;
+      }
+    }
+
+    try {
+      const raw = window.localStorage.getItem(CART_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const restored: Record<string, number> = {};
+        for (const [id, qty] of Object.entries(parsed)) {
+          const num = Math.round(Number(qty));
+          if (productsById.has(id) && Number.isFinite(num) && num > 0) {
+            restored[id] = Math.min(500, num);
+          }
+        }
+        setCart(restored);
+      }
+    } catch {
+      // Ignore invalid localStorage payload
+    }
+    setCartHydrated(true);
+  }, [autoRepeatOrder, productsById]);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    try {
+      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [cart, cartHydrated]);
 
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -113,6 +268,41 @@ export function BusinessCatalogView({
     });
   }, [products, searchQuery, selectedCategory]);
 
+  const cartLines = useMemo(() => {
+    const lines: Array<{
+      product: B2BProduct;
+      qty: number;
+      lineSubtotalUsd: number;
+    }> = [];
+
+    for (const [productId, qty] of Object.entries(cart)) {
+      if (qty <= 0) continue;
+      const product = productsById.get(productId);
+      if (!product) continue;
+      const lineSubtotalUsd = roundMoney(Number(product.sale_price_usd || 0) * qty);
+      lines.push({ product, qty, lineSubtotalUsd });
+    }
+    return lines;
+  }, [cart, productsById]);
+
+  const cartSummary = useMemo(() => {
+    const totalUnits = cartLines.reduce((acc, l) => acc + l.qty, 0);
+    const subtotalUsd = roundMoney(
+      cartLines.reduce((acc, l) => acc + l.lineSubtotalUsd, 0)
+    );
+    const ivaUsd = includesIva ? roundMoney(subtotalUsd * (ivaPct / 100)) : 0;
+    const totalUsd = roundMoney(subtotalUsd + ivaUsd);
+    const totalBs = usdToBs(totalUsd, tasaBcv);
+    return {
+      itemsCount: cartLines.length,
+      totalUnits,
+      subtotalUsd,
+      ivaUsd,
+      totalUsd,
+      totalBs,
+    };
+  }, [cartLines, includesIva, ivaPct, tasaBcv]);
+
   const whatsappDigits = useMemo(() => {
     if (!whatsappPrimary) return null;
     const digits = whatsappPrimary.replace(/[^0-9]/g, "");
@@ -120,18 +310,174 @@ export function BusinessCatalogView({
     return digits.startsWith("58") ? digits : `58${digits.replace(/^0/, "")}`;
   }, [whatsappPrimary]);
 
-  function getWhatsappUrl(product: B2BProduct, displayUsd: number): string | null {
+  function setProductQty(productId: string, nextQty: number) {
+    setSubmittedOrder(null);
+    setSubmitError(null);
+    setCart((prev) => {
+      const clamped = Math.min(500, Math.max(0, Math.round(nextQty)));
+      if (clamped <= 0) {
+        const copy = { ...prev };
+        delete copy[productId];
+        return copy;
+      }
+      return { ...prev, [productId]: clamped };
+    });
+  }
+
+  function handleClearCart() {
+    setCart({});
+    setSubmitError(null);
+  }
+
+  function handleRepeatLastOrder() {
+    if (!lastOrder || lastOrder.items.length === 0) return;
+    const nextCart: Record<string, number> = {};
+    for (const item of lastOrder.items) {
+      if (productsById.has(item.productId) && item.qty > 0) {
+        nextCart[item.productId] = Math.min(500, Math.round(item.qty));
+      }
+    }
+    if (Object.keys(nextCart).length === 0) return;
+
+    setCart(nextCart);
+    setIncludesIva(lastOrder.includesIva);
+    setPaymentModality(lastOrder.paymentModality);
+    setSubmittedOrder(null);
+    setSubmitError(null);
+    setCheckoutOpen(true);
+  }
+
+  function getSingleConsultUrl(product: B2BProduct, displayUsd: number): string | null {
     if (!whatsappDigits) return null;
     const fiscalLabel = includesIva
       ? `Factura fiscal (+${ivaPct.toFixed(0)}% IVA)`
       : "Nota de entrega (sin IVA)";
     const skuPart = product.sku ? `[${product.sku}] ` : "";
-    const text = `Hola ${supplierName}, quiero consultar/pedir: ${skuPart}${product.name} (${product.presentation}) — Ref. ${formatUsd(displayUsd)} (${fiscalLabel}).`;
+    const text = `Hola ${supplierName}, quiero consultar: ${skuPart}${product.name} (${product.presentation}) — Ref. ${formatUsd(displayUsd)} (${fiscalLabel}).`;
     return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(text)}`;
   }
 
+  function getGuestCartWhatsappUrl(): string | null {
+    if (!whatsappDigits || cartLines.length === 0) return null;
+    const fiscalLabel = includesIva
+      ? `Factura fiscal (+${ivaPct.toFixed(0)}% IVA)`
+      : "Nota de entrega (sin IVA)";
+    const modalityLabel = B2B_PAYMENT_MODALITY_LABELS[paymentModality];
+    const itemsText = cartLines
+      .map(
+        (l) =>
+          `• ${l.qty} × ${l.product.name} (${l.product.presentation}) = ${formatUsd(l.lineSubtotalUsd)}`
+      )
+      .join("\n");
+    const msg = [
+      `Hola ${supplierName}, te envío mi pedido:`,
+      itemsText,
+      "",
+      `Documento: ${fiscalLabel}`,
+      `Pago: ${modalityLabel}`,
+      `Total: ${formatUsd(cartSummary.totalUsd)} (${formatBs(cartSummary.totalBs)})`,
+    ].join("\n");
+    return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(msg)}`;
+  }
+
+  function getConfirmedOrderWhatsappUrl(order: SubmittedOrderConfirmation): string | null {
+    if (!whatsappDigits) return null;
+    const msg = [
+      `Hola ${supplierName}, acabo de registrar el Pedido #${order.orderNumber} en Suscrito Business.`,
+      `Comercio: ${businessName || "Mi negocio"}`,
+      ...order.summaryLines,
+      `Total: ${formatUsd(order.totalUsd)} (${formatBs(order.totalBs)})`,
+      `PIN entrega: ${order.deliveryPin}`,
+    ].join("\n");
+    return `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(msg)}`;
+  }
+
+  async function handleConfirmOrder(e: React.FormEvent) {
+    e.preventDefault();
+    if (cartLines.length === 0 || submitting) return;
+
+    setSubmitError(null);
+    setSubmitting(true);
+
+    const summaryLines = cartLines.map(
+      (l) => `• ${l.qty} × ${l.product.name} (${l.product.presentation})`
+    );
+
+    const result = await createB2BOrderAction({
+      supplierId,
+      items: cartLines.map((l) => ({ productId: l.product.id, qty: l.qty })),
+      includesIva,
+      paymentModality,
+      businessName,
+      contactName,
+      phone,
+      rif,
+      deliveryAddress,
+      notes,
+    });
+
+    setSubmitting(false);
+
+    if (!result.ok || !result.orderId || !result.orderNumber) {
+      setSubmitError(result.error || "No se pudo registrar el pedido.");
+      return;
+    }
+
+    setSubmittedOrder({
+      orderId: result.orderId,
+      orderNumber: result.orderNumber,
+      deliveryPin: result.deliveryPin ?? "0000",
+      totalUsd: result.totalUsd ?? cartSummary.totalUsd,
+      totalBs: result.totalBs ?? cartSummary.totalBs,
+      summaryLines,
+    });
+    setCart({});
+    setNotes("");
+    router.refresh();
+  }
+
+  const activeRepeatItemsCount =
+    lastOrder?.items.filter((i) => productsById.has(i.productId)).length ?? 0;
+
   return (
-    <section aria-label="Explorador de catálogo B2B" className="space-y-4">
+    <section
+      aria-label="Explorador y carrito de catálogo B2B"
+      className={`space-y-4 ${cartSummary.itemsCount > 0 ? "pb-24" : ""}`}
+    >
+      {/* Banner Repetir último pedido */}
+      {lastOrder && activeRepeatItemsCount > 0 && (
+        <Card
+          padding="sm"
+          className="border-mint/40 bg-mint/10 dark:border-mint/30 dark:bg-mint/10"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-ocean dark:text-slate-100">
+                Último pedido #{lastOrder.orderNumber} · {activeRepeatItemsCount}{" "}
+                {activeRepeatItemsCount === 1 ? "producto" : "productos"}
+              </p>
+              <p className="truncate text-[11px] text-secondary">
+                {lastOrder.items
+                  .slice(0, 2)
+                  .map((i) => `${i.qty}× ${i.productName}`)
+                  .join(", ")}
+                {lastOrder.items.length > 2
+                  ? ` y ${lastOrder.items.length - 2} más`
+                  : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRepeatLastOrder}
+              className="touch-manipulation inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-mint px-3 text-xs font-bold text-ink shadow-sm transition-colors hover:bg-mint-hover"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Repetir en 1 toque
+            </button>
+          </div>
+        </Card>
+      )}
+
       {/* Buscador + Selector de IVA y tasa BCV */}
       <Card padding="sm" className="space-y-3">
         <div className="relative">
@@ -280,13 +626,18 @@ export function BusinessCatalogView({
               ? roundMoney(baseUsd * (1 + ivaPct / 100))
               : roundMoney(baseUsd);
             const displayBs = usdToBs(displayUsd, tasaBcv);
-            const waUrl = getWhatsappUrl(product, displayUsd);
+            const qtyInCart = cart[product.id] ?? 0;
+            const waUrl = getSingleConsultUrl(product, displayUsd);
 
             return (
               <Card
                 key={product.id}
                 padding="sm"
-                className="flex flex-col justify-between gap-3"
+                className={`flex flex-col justify-between gap-3 transition-colors ${
+                  qtyInCart > 0
+                    ? "border-mint ring-1 ring-mint/35 dark:border-mint/70"
+                    : ""
+                }`}
               >
                 <div className="flex items-start gap-3">
                   {product.image_url ? (
@@ -306,11 +657,9 @@ export function BusinessCatalogView({
                   )}
 
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-bold leading-snug text-ocean dark:text-slate-100">
-                        {product.name}
-                      </h3>
-                    </div>
+                    <h3 className="text-sm font-bold leading-snug text-ocean dark:text-slate-100">
+                      {product.name}
+                    </h3>
 
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant="info">{product.presentation}</Badge>
@@ -348,23 +697,451 @@ export function BusinessCatalogView({
                     </p>
                   </div>
 
-                  {waUrl && (
-                    <a
-                      href={waUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="touch-manipulation inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-mint/40 bg-mint/15 px-3 text-xs font-bold text-ocean transition-colors hover:bg-mint/25 dark:text-mint"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Consultar
-                    </a>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {waUrl && qtyInCart === 0 && (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Consultar por WhatsApp"
+                        aria-label={`Consultar ${product.name} por WhatsApp`}
+                        className="touch-manipulation inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-secondary transition-colors hover:border-mint/50 hover:text-ocean dark:border-slate-700 dark:hover:text-mint"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                      </a>
+                    )}
+
+                    {qtyInCart === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setProductQty(product.id, 1)}
+                        className="touch-manipulation inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-mint px-3 text-xs font-bold text-ink shadow-sm transition-colors hover:bg-mint-hover"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Agregar
+                      </button>
+                    ) : (
+                      <div className="inline-flex h-9 items-center rounded-xl border border-mint/60 bg-mint/15 px-1">
+                        <button
+                          type="button"
+                          onClick={() => setProductQty(product.id, qtyInCart - 1)}
+                          aria-label={`Quitar 1 ${product.name}`}
+                          className="touch-manipulation flex h-7 w-7 items-center justify-center rounded-lg text-ocean hover:bg-mint/30 dark:text-slate-100"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="price min-w-[24px] text-center text-xs font-extrabold text-ocean dark:text-slate-100">
+                          {qtyInCart}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setProductQty(product.id, qtyInCart + 1)}
+                          aria-label={`Sumar 1 ${product.name}`}
+                          className="touch-manipulation flex h-7 w-7 items-center justify-center rounded-lg text-ocean hover:bg-mint/30 dark:text-slate-100"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </Card>
             );
           })}
         </div>
       )}
+
+      {/* Barra flotante del carrito */}
+      {cartSummary.itemsCount > 0 && (
+        <div className="fixed inset-x-0 bottom-[68px] z-30 px-4 sm:bottom-20">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-2xl border border-mint/50 bg-[#0A2540] px-4 py-3 text-white shadow-xl">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs font-semibold text-mint">
+                <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {cartSummary.totalUnits}{" "}
+                  {cartSummary.totalUnits === 1 ? "bulto/und" : "bultos/und"} ·{" "}
+                  {cartSummary.itemsCount}{" "}
+                  {cartSummary.itemsCount === 1 ? "producto" : "productos"}
+                </span>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                <span className="price text-base font-extrabold text-white">
+                  {formatUsd(cartSummary.totalUsd)}
+                </span>
+                <span className="price text-xs text-slate-300">
+                  {formatBs(cartSummary.totalBs)} ·{" "}
+                  {includesIva ? `c/ IVA ${ivaPct.toFixed(0)}%` : "Nota entrega"}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSubmittedOrder(null);
+                setCheckoutOpen(true);
+              }}
+              className="touch-manipulation inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-mint px-4 text-xs font-extrabold text-ink shadow-sm transition-colors hover:bg-mint-hover"
+            >
+              Revisar pedido
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* BottomSheet de Checkout Flexible */}
+      <BottomSheet
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        title={
+          submittedOrder
+            ? `Pedido #${submittedOrder.orderNumber} registrado`
+            : "Tu pedido en Suscrito Business"
+        }
+        subtitle={
+          submittedOrder
+            ? `PIN de entrega: ${submittedOrder.deliveryPin}`
+            : `${supplierName} · Tasa BCV Bs. ${tasaBcv.toFixed(2)}`
+        }
+      >
+        {submittedOrder ? (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center dark:border-emerald-800 dark:bg-emerald-950/40">
+              <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-600" />
+              <p className="mt-2 text-sm font-bold text-ocean dark:text-slate-100">
+                ¡Recibimos tu pedido #{submittedOrder.orderNumber}!
+              </p>
+              <p className="mt-1 text-xs text-secondary">
+                Total: <strong className="price">{formatUsd(submittedOrder.totalUsd)}</strong> (
+                {formatBs(submittedOrder.totalBs)})
+              </p>
+              <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                <span className="text-secondary">PIN de entrega:</span>
+                <strong className="price text-base tracking-widest text-ocean dark:text-mint">
+                  {submittedOrder.deliveryPin}
+                </strong>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Link
+                href="/business/cuenta"
+                onClick={() => setCheckoutOpen(false)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-mint px-4 text-sm font-bold text-ink transition-colors hover:bg-mint-hover"
+              >
+                Ver en Mi Cuenta
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+
+              {(() => {
+                const confirmedWa = getConfirmedOrderWhatsappUrl(submittedOrder);
+                if (!confirmedWa) return null;
+                return (
+                  <a
+                    href={confirmedWa}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <MessageCircle className="h-4 w-4 text-mint-hover dark:text-mint" />
+                    Avisar por WhatsApp a {supplierName}
+                  </a>
+                );
+              })()}
+            </div>
+          </div>
+        ) : cartLines.length === 0 ? (
+          <div className="space-y-3 py-4 text-center">
+            <p className="text-sm text-secondary">Tu carrito está vacío.</p>
+            <Button variant="primary" onClick={() => setCheckoutOpen(false)}>
+              Seguir viendo el catálogo
+            </Button>
+          </div>
+        ) : (
+          <div className="max-h-[74dvh] space-y-4 overflow-y-auto pr-0.5">
+            {/* Lista de ítems */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-secondary">
+                  Productos ({cartSummary.itemsCount})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearCart}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Vaciar
+                </button>
+              </div>
+
+              <div className="divide-y divide-slate-200/70 rounded-xl border border-slate-200/80 bg-slate-50/70 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900/50">
+                {cartLines.map(({ product, qty, lineSubtotalUsd }) => (
+                  <div
+                    key={product.id}
+                    className="flex items-center justify-between gap-2 p-2.5 text-xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-bold text-ocean dark:text-slate-100">
+                        {product.name}
+                      </p>
+                      <p className="text-[11px] text-secondary">
+                        {product.presentation} · {formatUsd(product.sale_price_usd)} c/u
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-0.5 dark:border-slate-700 dark:bg-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => setProductQty(product.id, qty - 1)}
+                          aria-label={`Reducir ${product.name}`}
+                          className="flex h-6 w-6 items-center justify-center rounded text-ocean dark:text-slate-100"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="price min-w-[20px] text-center font-bold text-ocean dark:text-slate-100">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setProductQty(product.id, qty + 1)}
+                          aria-label={`Aumentar ${product.name}`}
+                          className="flex h-6 w-6 items-center justify-center rounded text-ocean dark:text-slate-100"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+
+                      <span className="price w-16 text-right font-bold text-ocean dark:text-slate-100">
+                        {formatUsd(lineSubtotalUsd)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Selector Fiscal */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-ocean dark:text-slate-100">
+                Documento fiscal
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIncludesIva(false)}
+                  className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                    !includesIva
+                      ? "border-mint bg-mint font-bold text-ink"
+                      : "border-slate-200 bg-white text-secondary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  Nota de entrega
+                  <span className="block text-[10px] font-normal opacity-80">
+                    Sin IVA
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncludesIva(true)}
+                  className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                    includesIva
+                      ? "border-mint bg-mint font-bold text-ink"
+                      : "border-slate-200 bg-white text-secondary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  }`}
+                >
+                  Factura fiscal
+                  <span className="block text-[10px] font-normal opacity-80">
+                    +{ivaPct.toFixed(0)}% IVA
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Selector Modalidad de Pago */}
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-ocean dark:text-slate-100">
+                Modalidad de pago
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  ["CONTRA_ENTREGA", "CREDITO", "INMEDIATO"] as B2BPaymentModality[]
+                ).map((mod) => {
+                  const active = paymentModality === mod;
+                  return (
+                    <button
+                      key={mod}
+                      type="button"
+                      onClick={() => setPaymentModality(mod)}
+                      className={`rounded-xl border px-2 py-2 text-center text-[11px] leading-tight transition-colors ${
+                        active
+                          ? "border-mint bg-mint font-bold text-ink"
+                          : "border-slate-200 bg-white font-medium text-secondary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      }`}
+                    >
+                      {B2B_PAYMENT_MODALITY_LABELS[mod]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-secondary">
+                {MODALITY_DESCRIPTIONS[paymentModality]}
+              </p>
+            </div>
+
+            {/* Resumen Totales */}
+            <div className="space-y-1 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+              <div className="flex justify-between text-secondary">
+                <span>Subtotal</span>
+                <span className="price font-semibold text-ocean dark:text-slate-100">
+                  {formatUsd(cartSummary.subtotalUsd)}
+                </span>
+              </div>
+              {includesIva && (
+                <div className="flex justify-between text-secondary">
+                  <span>IVA ({ivaPct.toFixed(0)}%)</span>
+                  <span className="price font-semibold text-ocean dark:text-slate-100">
+                    {formatUsd(cartSummary.ivaUsd)}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between border-t border-slate-200/80 pt-1.5 dark:border-slate-800">
+                <span className="font-bold text-ocean dark:text-slate-100">
+                  Total estimado
+                </span>
+                <div className="text-right">
+                  <span className="price text-base font-extrabold text-ocean dark:text-slate-50">
+                    {formatUsd(cartSummary.totalUsd)}
+                  </span>
+                  <span className="price block text-[11px] text-secondary">
+                    {formatBs(cartSummary.totalBs)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {isAuthenticated ? (
+              <form onSubmit={handleConfirmOrder} className="space-y-2.5">
+                <p className="text-xs font-bold text-ocean dark:text-slate-100">
+                  Datos de tu comercio y entrega
+                </p>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    placeholder="Nombre del comercio *"
+                    aria-label="Nombre del comercio"
+                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <input
+                    type="text"
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                    placeholder="Persona contacto"
+                    aria-label="Persona contacto"
+                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="Teléfono / WhatsApp *"
+                    aria-label="Teléfono o WhatsApp"
+                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                  <input
+                    type="text"
+                    value={rif}
+                    onChange={(e) => setRif(e.target.value)}
+                    placeholder={
+                      includesIva ? "RIF (recomendado p/ factura)" : "RIF (opcional)"
+                    }
+                    aria-label="RIF del comercio"
+                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  placeholder="Dirección exacta de entrega en Caracas *"
+                  aria-label="Dirección exacta de entrega"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Notas de entrega u horario (opcional)"
+                  aria-label="Notas de entrega"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+
+                {submitError && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+                    {submitError}
+                  </div>
+                )}
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={submitting}
+                >
+                  {submitting
+                    ? "Registrando pedido..."
+                    : `Confirmar pedido · ${formatUsd(cartSummary.totalUsd)}`}
+                </Button>
+              </form>
+            ) : (
+              <div className="space-y-2.5">
+                <p className="rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs text-secondary dark:border-slate-800 dark:bg-slate-900/70">
+                  Tu carrito queda guardado automáticamente en este dispositivo. Inicia sesión para registrarlo en tu cuenta y ver tu saldo en tiempo real, o envíalo directo por WhatsApp.
+                </p>
+
+                <Link
+                  href="/login?redirect=/business"
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-mint px-4 text-sm font-bold text-ink transition-colors hover:bg-mint-hover"
+                >
+                  <LogIn className="h-4 w-4" />
+                  Iniciar sesión para registrar pedido
+                </Link>
+
+                {(() => {
+                  const guestWa = getGuestCartWhatsappUrl();
+                  if (!guestWa) return null;
+                  return (
+                    <a
+                      href={guestWa}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <MessageCircle className="h-4 w-4 text-mint-hover dark:text-mint" />
+                      Enviar pedido por WhatsApp
+                    </a>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        )}
+      </BottomSheet>
     </section>
   );
 }
