@@ -1,17 +1,8 @@
+import { getRoleHomePath, resolveAuthenticatedHomePath } from "@/lib/authRedirect";
 import { createClient } from "@/lib/supabase/server";
-import type { UserProfile, UserRole } from "@/types/database";
+import type { UserProfile } from "@/types/database";
 
-export function getRoleHomePath(role: UserRole | string | null | undefined): string {
-  switch (role) {
-    case "admin":
-      return "/admin/dashboard";
-    case "comprador":
-      return "/comprador/dashboard";
-    case "cliente":
-    default:
-      return "/cliente/dashboard";
-  }
-}
+export { getRoleHomePath, resolveAuthenticatedHomePath };
 
 export async function getCurrentUserWithProfile(): Promise<{
   userId: string;

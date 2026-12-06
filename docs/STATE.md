@@ -32,6 +32,11 @@
   - **Estado de cuenta del comercio (`/business/cuenta`):** saldo pendiente transparente desglosado por pedido y productos + historial de abonos.
   - **Panel del proveedor (`/business/panel`):** gestión de entregas, abonos parciales de comercios, alta de clientes y creación de pedidos, editor de precios/costos privados (`margen $/%`), subida de fotos, **mayoristas / cuentas por pagar**, **gastos operativos**, **rentabilidad mensual**, **despacho GPS interno con cierre por PIN** y **recordatorios WhatsApp (cobranza y reposición)**.
 
+- **Sesión 7 (en rama `feat/b2b-onboarding-and-supplier-access`):**
+  - **Registro rápido de comercios (`/business/registro`):** alta en 4 campos (`registerB2BClientAction`) vinculada automáticamente a Insumos Fasano (heredando historial previo por teléfono si existe) + edición de datos propios en `/business/cuenta` (`BusinessClientProfileButton.tsx` -> `updateOwnB2BClientProfileAction`).
+  - **Acceso de equipo proveedor (`BusinessTeamSheet.tsx`):** creación/vinculación de cuentas de **Insumos Fasano** (`upsertB2BSupplierMemberAction`, `removeB2BSupplierMemberAction`) desde el botón **Equipo** en `/business/panel`.
+  - **Vistas estrictamente aisladas para Admin y redirección inteligente:** selector **`Insumos Fasano` ↔ `Negocio cliente`** solo para `admin` en `BusinessShell.tsx` (sin mezclar barras inferiores), redirección automática de miembros proveedores a `/business/panel` y de comercios a `/business` (`src/lib/authRedirect.ts`).
+
 ---
 
 ## Notas operativas vigentes

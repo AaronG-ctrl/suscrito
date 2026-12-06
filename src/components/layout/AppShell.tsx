@@ -169,7 +169,7 @@ export function AppShell({ role, actualRole, userName, children }: AppShellProps
               </span>
             )}
             <Link
-              href="/business"
+              href={isAdminAccount ? "/business/panel" : "/business"}
               title="Cambiar a Suscrito Business"
               className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-ocean transition-colors hover:border-mint/60 hover:bg-mint/10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-mint/50"
             >

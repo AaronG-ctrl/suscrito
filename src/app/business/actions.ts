@@ -6,7 +6,10 @@ import {
   getLiveBcvRate,
   type B2BRateCurrency,
 } from "@/lib/bcv";
-import { calculateB2BOrderTotals } from "@/lib/business";
+import {
+  calculateB2BOrderTotals,
+  getDefaultB2BSupplier,
+} from "@/lib/business";
 import { addDaysToIsoDate, roundMoney, usdToBs } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -367,5 +370,221 @@ export async function createB2BOrderAction(
       ok: false,
       error: "Ocurrió un error inesperado al registrar tu pedido.",
     };
+  }
+}
+
+function normalizePhoneDigits(phone: string | null | undefined): string {
+  const digits = String(phone ?? "").replace(/[^0-9]/g, "");
+  if (digits.startsWith("58") && digits.length > 10) {
+    return digits.slice(2);
+  }
+  return digits.replace(/^0+/, "");
+}
+
+export async function registerB2BClientAction(payload: {
+  businessName: string;
+  phone: string;
+  email: string;
+  password: string;
+}): Promise<{ ok: boolean; userId?: string; error?: string }> {
+  try {
+    const businessName = payload.businessName.trim();
+    const phone = payload.phone.trim();
+    const email = payload.email.trim().toLowerCase();
+    const password = payload.password;
+
+    if (!businessName || !phone || !email) {
+      return {
+        ok: false,
+        error: "Completa el nombre del comercio, WhatsApp y correo.",
+      };
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { ok: false, error: "Ingresa un correo electrónico válido." };
+    }
+
+    if (!password || password.length < 6) {
+      return {
+        ok: false,
+        error: "La contraseña debe tener al menos 6 caracteres.",
+      };
+    }
+
+    const supplier = await getDefaultB2BSupplier();
+    if (!supplier) {
+      return {
+        ok: false,
+        error: "No se encontró el proveedor activo.",
+      };
+    }
+
+    const admin = createAdminClient();
+    const { data: createdAuth, error: createAuthErr } =
+      await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: businessName,
+          phone,
+          role: "cliente",
+          account_mode: "business",
+        },
+      });
+
+    if (createAuthErr || !createdAuth.user) {
+      const msg = String(createAuthErr?.message || "").toLowerCase();
+      if (msg.includes("already") || msg.includes("registered")) {
+        return {
+          ok: false,
+          error:
+            "Ya existe una cuenta con ese correo. Inicia sesión para entrar.",
+        };
+      }
+      return {
+        ok: false,
+        error:
+          createAuthErr?.message || "No se pudo crear la cuenta del comercio.",
+      };
+    }
+
+    const newUserId = createdAuth.user.id;
+    const normalizedNewPhone = normalizePhoneDigits(phone);
+
+    const { data: unlinkedClients } = await admin
+      .from("b2b_clients")
+      .select("id, phone, business_name")
+      .eq("supplier_id", supplier.id)
+      .is("user_id", null);
+
+    const matchedClient =
+      normalizedNewPhone.length >= 7
+        ? (unlinkedClients ?? []).find(
+            (c) => normalizePhoneDigits(c.phone) === normalizedNewPhone
+          )
+        : undefined;
+
+    if (matchedClient) {
+      await admin
+        .from("b2b_clients")
+        .update({
+          user_id: newUserId,
+          business_name: matchedClient.business_name?.trim() || businessName,
+          phone,
+        })
+        .eq("id", matchedClient.id);
+    } else {
+      const { error: clientErr } = await admin.from("b2b_clients").insert({
+        supplier_id: supplier.id,
+        user_id: newUserId,
+        business_name: businessName,
+        phone,
+        default_requires_iva: false,
+        payment_terms_days: 7,
+        active: true,
+      });
+
+      if (clientErr) {
+        return {
+          ok: false,
+          error:
+            clientErr.message || "Cuenta creada pero falló vincular tu negocio.",
+        };
+      }
+    }
+
+    revalidatePath("/business");
+    revalidatePath("/business/cuenta");
+    revalidatePath("/business/panel");
+
+    return { ok: true, userId: newUserId };
+  } catch (err) {
+    console.error("[B2B registerB2BClientAction]", err);
+    return {
+      ok: false,
+      error: "Ocurrió un error inesperado al registrar tu comercio.",
+    };
+  }
+}
+
+export async function updateOwnB2BClientProfileAction(payload: {
+  businessName: string;
+  contactName?: string;
+  phone: string;
+  rif?: string;
+  address?: string;
+  defaultRequiresIva: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return { ok: false, error: "Debes iniciar sesión." };
+    }
+
+    const businessName = payload.businessName.trim();
+    const phone = payload.phone.trim();
+    if (!businessName || !phone) {
+      return {
+        ok: false,
+        error: "Nombre del comercio y WhatsApp son obligatorios.",
+      };
+    }
+
+    const supplier = await getDefaultB2BSupplier();
+    if (!supplier) {
+      return { ok: false, error: "Proveedor no disponible." };
+    }
+
+    const admin = createAdminClient();
+    const { data: existing } = await admin
+      .from("b2b_clients")
+      .select("id")
+      .eq("supplier_id", supplier.id)
+      .eq("user_id", user.id)
+      .maybeSingle<{ id: string }>();
+
+    if (existing) {
+      const { error } = await admin
+        .from("b2b_clients")
+        .update({
+          business_name: businessName,
+          contact_name: payload.contactName?.trim() || null,
+          phone,
+          rif: payload.rif?.trim() || null,
+          address: payload.address?.trim() || null,
+          default_requires_iva: Boolean(payload.defaultRequiresIva),
+        })
+        .eq("id", existing.id);
+
+      if (error) return { ok: false, error: error.message };
+    } else {
+      const { error } = await admin.from("b2b_clients").insert({
+        supplier_id: supplier.id,
+        user_id: user.id,
+        business_name: businessName,
+        contact_name: payload.contactName?.trim() || null,
+        phone,
+        rif: payload.rif?.trim() || null,
+        address: payload.address?.trim() || null,
+        default_requires_iva: Boolean(payload.defaultRequiresIva),
+        payment_terms_days: 7,
+        active: true,
+      });
+
+      if (error) return { ok: false, error: error.message };
+    }
+
+    revalidatePath("/business");
+    revalidatePath("/business/cuenta");
+    revalidatePath("/business/panel");
+    return { ok: true };
+  } catch (err) {
+    console.error("[B2B updateOwnB2BClientProfileAction]", err);
+    return { ok: false, error: "No se pudieron guardar los datos." };
   }
 }

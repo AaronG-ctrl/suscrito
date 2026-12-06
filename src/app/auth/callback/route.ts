@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
+import { resolveAuthenticatedHomePath } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getRoleHomePath } from "@/lib/auth";
 import type { UserRole } from "@/types/database";
 
 export async function GET(request: Request) {
@@ -22,7 +22,13 @@ export async function GET(request: Request) {
         profile?.role ??
         ((data.user.user_metadata?.role as UserRole | undefined) || "cliente");
 
-      return NextResponse.redirect(`${origin}${getRoleHomePath(role)}`);
+      const targetPath = await resolveAuthenticatedHomePath(
+        supabase,
+        data.user.id,
+        role
+      );
+
+      return NextResponse.redirect(`${origin}${targetPath}`);
     }
   }
 

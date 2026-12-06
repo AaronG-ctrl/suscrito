@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import {
   BusinessCatalogView,
@@ -24,6 +26,11 @@ export default async function BusinessHomePage({
     getLiveBcvRate(),
     getB2BRatePreference(),
   ]);
+
+  if (context.isSupplierMember && !context.isAdmin) {
+    redirect("/business/panel");
+  }
+
   const supabase = await createClient();
 
   let products: B2BProduct[] = [];
@@ -163,9 +170,20 @@ export default async function BusinessHomePage({
             {supplier?.name ?? "Insumos Fasano"}
           </h1>
           <p className="truncate text-xs text-secondary">
-            {supplier?.city ?? "Caracas"} ·{" "}
-            {supplier?.schedule_text ?? "Lun–Sáb 8:00 am – 6:00 pm"}
+            {context.clientProfile
+              ? `Hola, ${context.clientProfile.business_name}`
+              : `${supplier?.city ?? "Caracas"} · ${
+                  supplier?.schedule_text ?? "Lun–Sáb 8:00 am – 6:00 pm"
+                }`}
           </p>
+          {!context.current && (
+            <Link
+              href="/business/registro"
+              className="mt-0.5 inline-block text-[11px] font-semibold text-ocean underline decoration-mint decoration-2 underline-offset-2 dark:text-mint"
+            >
+              ¿Eres comercio? Crea tu cuenta en 20s →
+            </Link>
+          )}
         </div>
 
         {whatsappUrl && (
