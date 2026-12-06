@@ -5,19 +5,22 @@ import { getLiveBcvRate, type B2BRateCurrency } from "@/lib/bcv";
 import { calculateB2BOrderTotals, getUserB2BContext } from "@/lib/business";
 import { addDaysToIsoDate, roundMoney, usdToBs } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type {
-  B2BClient,
-  B2BDeliveryStatus,
-  B2BExpenseCategory,
-  B2BMemberRole,
-  B2BPaymentMethod,
-  B2BPaymentModality,
-  B2BPaymentStatus,
-  B2BProduct,
-  B2BProductCost,
-  B2BSupplier,
-  B2BWholesaler,
-  B2BWholesalerPurchaseStatus,
+import {
+  normalizeB2BBusinessType,
+  sanitizeHiddenBusinessTypes,
+  type B2BBusinessType,
+  type B2BClient,
+  type B2BDeliveryStatus,
+  type B2BExpenseCategory,
+  type B2BMemberRole,
+  type B2BPaymentMethod,
+  type B2BPaymentModality,
+  type B2BPaymentStatus,
+  type B2BProduct,
+  type B2BProductCost,
+  type B2BSupplier,
+  type B2BWholesaler,
+  type B2BWholesalerPurchaseStatus,
 } from "@/types/business";
 
 function getCaracasTodayIso(): string {
@@ -237,6 +240,7 @@ export async function createB2BClientAction(payload: {
   rif?: string;
   address?: string;
   zone?: string;
+  businessType?: B2BBusinessType;
   defaultRequiresIva?: boolean;
   paymentTermsDays?: number;
 }): Promise<{ ok: boolean; client?: B2BClient; error?: string }> {
@@ -260,6 +264,7 @@ export async function createB2BClientAction(payload: {
       rif: payload.rif?.trim() || null,
       address: payload.address?.trim() || null,
       zone: payload.zone?.trim() || null,
+      business_type: normalizeB2BBusinessType(payload.businessType),
       default_requires_iva: Boolean(payload.defaultRequiresIva),
       payment_terms_days: termsDays,
       active: true,
@@ -273,6 +278,28 @@ export async function createB2BClientAction(payload: {
 
   revalidateAllBusinessRoutes();
   return { ok: true, client };
+}
+
+export async function updateB2BClientBusinessTypeAction(payload: {
+  supplierId: string;
+  clientId: string;
+  businessType: B2BBusinessType;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const { error } = await access.admin
+    .from("b2b_clients")
+    .update({
+      business_type: normalizeB2BBusinessType(payload.businessType),
+    })
+    .eq("id", payload.clientId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
 }
 
 export async function createB2BOrderForClientAction(payload: {
@@ -468,6 +495,7 @@ export async function updateB2BProductAction(payload: {
   costPriceUsd: number;
   inStock: boolean;
   active: boolean;
+  hiddenForTypes?: B2BBusinessType[];
 }): Promise<{ ok: boolean; error?: string }> {
   const access = await requireSupplierAccess(payload.supplierId);
   if (!access.ok) return { ok: false, error: access.error };
@@ -495,6 +523,9 @@ export async function updateB2BProductAction(payload: {
       sale_price_usd: salePriceUsd,
       in_stock: payload.inStock,
       active: payload.active,
+      ...(payload.hiddenForTypes !== undefined
+        ? { hidden_for_types: sanitizeHiddenBusinessTypes(payload.hiddenForTypes) }
+        : {}),
       updated_at: nowIso,
     })
     .eq("id", payload.productId)
@@ -529,6 +560,7 @@ export async function createB2BProductAction(payload: {
   salePriceUsd: number;
   costPriceUsd: number;
   description?: string;
+  hiddenForTypes?: B2BBusinessType[];
 }): Promise<{ ok: boolean; error?: string }> {
   const access = await requireSupplierAccess(payload.supplierId);
   if (!access.ok) return { ok: false, error: access.error };
@@ -553,6 +585,7 @@ export async function createB2BProductAction(payload: {
       presentation,
       description: payload.description?.trim() || null,
       sale_price_usd: salePriceUsd,
+      hidden_for_types: sanitizeHiddenBusinessTypes(payload.hiddenForTypes),
       in_stock: true,
       active: true,
     })

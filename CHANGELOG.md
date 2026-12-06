@@ -7,6 +7,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Added
+- **Suscrito Business (Sesión 9 — Tipo de Comercio y Catálogo Filtrado por Rubro):**
+  - Migración `add_b2b_business_type_and_product_visibility` en Supabase: `b2b_clients.business_type` (8 rubros: `general`, `pizzeria`, `sushi_asiatica`, `hamburgueseria_fastfood`, `panaderia_pasteleria`, `restaurante_criollo`, `saludable_poke`, `charcuteria_abasto`) y `b2b_products.hidden_for_types` precargado en `33` productos específicos del catálogo real.
+  - Selector de **Tipo de comercio** al crear o editar comercios en `/business/panel` (`BusinessPanelClient.tsx`), en `/business/registro` (con prellenado vía `?type=...` desde el link de invitación) y en `Mis datos` (`/business/cuenta` -> `BusinessClientProfileButton.tsx`).
+  - Selector de visibilidad **"Ocultar para rubros específicos"** al crear o editar productos en `/business/panel` (`panel/actions.ts`).
+  - Filtrado automático en `/business` (`BusinessCatalogView.tsx`) según el rubro del comercio con ocultamiento de categorías vacías y botón discreto **`Ver catálogo completo`** para ver todos los productos cuando se necesite.
 - **Suscrito Business (Sesión 8 — Invitación 1-clic por WhatsApp y Registro Prellenado B2B):**
   - Prellenado por URL (`?name=...&phone=...`) con `Suspense` + `useSearchParams` en `/business/registro`, aviso de vinculación automática con Insumos Fasano y foco automático en el campo de correo cuando nombre y teléfono vienen prellenados.
   - Badges `Cuenta activa` / `Sin cuenta` por comercio en el tab `Comercios` de `/business/panel` (`BusinessPanelClient.tsx`), botón **Invitar** 1-clic por WhatsApp con link prellenado, copiado rápido del enlace prellenado y botón superior **Copiar link de registro** + compartir por WhatsApp.

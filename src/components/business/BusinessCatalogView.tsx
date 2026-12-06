@@ -32,7 +32,11 @@ import { Card } from "@/components/ui/Card";
 import type { B2BRateCurrency } from "@/lib/bcv";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
+  B2B_BUSINESS_TYPE_SHORT_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
+  isProductVisibleForBusinessType,
+  normalizeB2BBusinessType,
+  type B2BBusinessType,
   type B2BPaymentModality,
   type B2BProduct,
 } from "@/types/business";
@@ -118,6 +122,7 @@ interface BusinessCatalogViewProps {
   whatsappPrimary: string | null;
   supplierName: string;
   isAuthenticated: boolean;
+  clientBusinessType?: B2BBusinessType;
   initialClientData?: InitialB2BClientData | null;
   lastOrder?: B2BLastOrderSummary | null;
   autoRepeatOrder?: B2BAutoRepeatOrder | null;
@@ -142,6 +147,7 @@ export function BusinessCatalogView({
   whatsappPrimary,
   supplierName,
   isAuthenticated,
+  clientBusinessType = "general",
   initialClientData,
   lastOrder,
   autoRepeatOrder,
@@ -149,6 +155,7 @@ export function BusinessCatalogView({
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("TODOS");
+  const [showFullCatalog, setShowFullCatalog] = useState(false);
   const [rateCurrency, setRateCurrency] =
     useState<B2BRateCurrency>(defaultRateCurrency);
   const [includesIva, setIncludesIva] = useState<boolean>(
@@ -237,9 +244,22 @@ export function BusinessCatalogView({
     }
   }, [cart, cartHydrated]);
 
+  const activeBusinessType = normalizeB2BBusinessType(clientBusinessType);
+
+  const scopedProducts = useMemo(() => {
+    if (activeBusinessType === "general" || showFullCatalog) {
+      return products;
+    }
+    return products.filter((p) =>
+      isProductVisibleForBusinessType(p, activeBusinessType)
+    );
+  }, [products, activeBusinessType, showFullCatalog]);
+
+  const hiddenCount = products.length - scopedProducts.length;
+
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const product of products) {
+    for (const product of scopedProducts) {
       counts.set(product.category, (counts.get(product.category) ?? 0) + 1);
     }
 
@@ -254,12 +274,21 @@ export function BusinessCatalogView({
       category,
       count: counts.get(category) ?? 0,
     }));
-  }, [products]);
+  }, [scopedProducts]);
+
+  useEffect(() => {
+    if (
+      selectedCategory !== "TODOS" &&
+      !categoryCounts.some((c) => c.category === selectedCategory)
+    ) {
+      setSelectedCategory("TODOS");
+    }
+  }, [categoryCounts, selectedCategory]);
 
   const filteredProducts = useMemo(() => {
     const query = normalizeText(searchQuery);
 
-    return products.filter((product) => {
+    return scopedProducts.filter((product) => {
       if (selectedCategory !== "TODOS" && product.category !== selectedCategory) {
         return false;
       }
@@ -278,7 +307,7 @@ export function BusinessCatalogView({
 
       return haystack.includes(query);
     });
-  }, [products, searchQuery, selectedCategory]);
+  }, [scopedProducts, searchQuery, selectedCategory]);
 
   const cartLines = useMemo(() => {
     const lines: Array<{
@@ -577,6 +606,26 @@ export function BusinessCatalogView({
             </button>
           </div>
         </div>
+
+        {activeBusinessType !== "general" &&
+          (hiddenCount > 0 || showFullCatalog) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-[11px] dark:border-slate-800">
+              <span className="text-secondary">
+                {showFullCatalog
+                  ? `Catálogo completo · ${products.length} productos`
+                  : `Catálogo para ${B2B_BUSINESS_TYPE_SHORT_LABELS[activeBusinessType]} · ${scopedProducts.length} productos`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowFullCatalog((prev) => !prev)}
+                className="font-semibold text-ocean underline decoration-mint decoration-2 underline-offset-2 hover:opacity-80 dark:text-mint"
+              >
+                {showFullCatalog
+                  ? `Solo ${B2B_BUSINESS_TYPE_SHORT_LABELS[activeBusinessType]}`
+                  : `Ver catálogo completo (${products.length})`}
+              </button>
+            </div>
+          )}
       </Card>
 
       {/* Pills horizontales de categorías */}
@@ -596,7 +645,7 @@ export function BusinessCatalogView({
               : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
           }`}
         >
-          Todos ({products.length})
+          Todos ({scopedProducts.length})
         </button>
 
         {categoryCounts.map(({ category, count }) => {

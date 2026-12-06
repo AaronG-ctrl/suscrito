@@ -210,6 +210,7 @@ export default async function BusinessHomePage({
         whatsappPrimary={supplier?.whatsapp_primary ?? null}
         supplierName={supplier?.name ?? "Insumos Fasano"}
         isAuthenticated={Boolean(context.current)}
+        clientBusinessType={context.clientProfile?.business_type ?? "general"}
         initialClientData={initialClientData}
         lastOrder={lastOrder}
         autoRepeatOrder={autoRepeatOrder}

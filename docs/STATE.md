@@ -42,6 +42,11 @@
   - **Invitación 1-clic y estado de cuenta (`/business/panel` -> `Comercios`):** badges `Cuenta activa` / `Sin cuenta` según `client.user_id`, botón **Invitar** por WhatsApp (`wa.me`) con enlace prellenado (`window.location.origin`), botón rápido para copiar el enlace prellenado y acción superior **Copiar link de registro** + compartir por WhatsApp.
   - **Micro-mejoras B2B:** `BusinessShell.tsx` enlaza directo a `/business/panel` en `ModeSwitcher` cuando `isAdmin || isSupplierView`; `createB2BOrderAction` y `updateOwnB2BClientProfileAction` (`src/app/business/actions.ts`) vinculan filas existentes sin `user_id` por teléfono normalizado para evitar duplicados.
 
+- **Sesión 9 (en rama `feat/b2b-business-type-catalog-filter`, pendiente de aprobación y merge):**
+  - **Migración en Supabase (`add_b2b_business_type_and_product_visibility`):** `b2b_clients.business_type` (8 rubros recomendados con default `general`) y `b2b_products.hidden_for_types` (`text[]`) precargado en `33` productos específicos de los `77` del catálogo de Insumos Fasano.
+  - **Alta, edición e invitación por rubro:** selector de **Tipo de comercio** al crear/editar comercios en `/business/panel`, parámetro `&type=...` en el enlace de invitación (`/business/registro?name=...&phone=...&type=...`) y edición en `Mis datos` (`/business/cuenta`).
+  - **Visibilidad por producto y catálogo filtrado (`/business`):** exclusión configurable por rubro al crear/editar productos en `/business/panel`, filtrado automático en `BusinessCatalogView` según el rubro del comercio (ocultando categorías vacías) y botón discreto **`Ver catálogo completo`** para pedidos puntuales fuera de rubro.
+
 ---
 
 ## Notas operativas vigentes

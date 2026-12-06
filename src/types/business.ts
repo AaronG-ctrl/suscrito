@@ -1,5 +1,105 @@
 import type { BadgeVariant } from "@/components/ui/Badge";
 
+export type B2BBusinessType =
+  | "general"
+  | "pizzeria"
+  | "sushi_asiatica"
+  | "hamburgueseria_fastfood"
+  | "panaderia_pasteleria"
+  | "restaurante_criollo"
+  | "saludable_poke"
+  | "charcuteria_abasto";
+
+export const B2B_BUSINESS_TYPE_OPTIONS: ReadonlyArray<{
+  value: B2BBusinessType;
+  label: string;
+  shortLabel: string;
+}> = [
+  { value: "general", label: "General / Mixto (ver todo)", shortLabel: "General" },
+  { value: "pizzeria", label: "Pizzería / Trattoria", shortLabel: "Pizzería" },
+  { value: "sushi_asiatica", label: "Sushi / Comida asiática", shortLabel: "Sushi / Asiática" },
+  {
+    value: "hamburgueseria_fastfood",
+    label: "Hamburguesería / Comida rápida",
+    shortLabel: "Hamburguesería",
+  },
+  {
+    value: "panaderia_pasteleria",
+    label: "Panadería / Pastelería / Café",
+    shortLabel: "Panadería / Café",
+  },
+  {
+    value: "restaurante_criollo",
+    label: "Restaurante / Pollería / Criolla",
+    shortLabel: "Restaurante",
+  },
+  {
+    value: "saludable_poke",
+    label: "Ensaladas / Poke / Café Deli",
+    shortLabel: "Poke / Deli",
+  },
+  {
+    value: "charcuteria_abasto",
+    label: "Charcutería / Bodegón / Carnicería",
+    shortLabel: "Charcutería",
+  },
+];
+
+export const B2B_BUSINESS_TYPE_LABELS: Record<B2BBusinessType, string> = {
+  general: "General / Mixto (ver todo)",
+  pizzeria: "Pizzería / Trattoria",
+  sushi_asiatica: "Sushi / Comida asiática",
+  hamburgueseria_fastfood: "Hamburguesería / Comida rápida",
+  panaderia_pasteleria: "Panadería / Pastelería / Café",
+  restaurante_criollo: "Restaurante / Pollería / Criolla",
+  saludable_poke: "Ensaladas / Poke / Café Deli",
+  charcuteria_abasto: "Charcutería / Bodegón / Carnicería",
+};
+
+export const B2B_BUSINESS_TYPE_SHORT_LABELS: Record<B2BBusinessType, string> = {
+  general: "General",
+  pizzeria: "Pizzería",
+  sushi_asiatica: "Sushi / Asiática",
+  hamburgueseria_fastfood: "Hamburguesería",
+  panaderia_pasteleria: "Panadería / Café",
+  restaurante_criollo: "Restaurante",
+  saludable_poke: "Poke / Deli",
+  charcuteria_abasto: "Charcutería",
+};
+
+const VALID_BUSINESS_TYPES = new Set<B2BBusinessType>(
+  B2B_BUSINESS_TYPE_OPTIONS.map((o) => o.value)
+);
+
+export function normalizeB2BBusinessType(
+  raw: string | null | undefined
+): B2BBusinessType {
+  const clean = String(raw ?? "").trim() as B2BBusinessType;
+  return VALID_BUSINESS_TYPES.has(clean) ? clean : "general";
+}
+
+export function sanitizeHiddenBusinessTypes(
+  raw: readonly string[] | null | undefined
+): B2BBusinessType[] {
+  const set = new Set<B2BBusinessType>();
+  for (const item of raw ?? []) {
+    const normalized = normalizeB2BBusinessType(item);
+    if (normalized !== "general") {
+      set.add(normalized);
+    }
+  }
+  return Array.from(set);
+}
+
+export function isProductVisibleForBusinessType(
+  product: Pick<B2BProduct, "hidden_for_types">,
+  businessType: B2BBusinessType | null | undefined
+): boolean {
+  const normalized = normalizeB2BBusinessType(businessType);
+  if (normalized === "general") return true;
+  return !(product.hidden_for_types ?? []).includes(normalized);
+}
+
 export type B2BMemberRole = "owner" | "manager" | "driver";
 
 export type B2BDeliveryStatus =
@@ -89,6 +189,7 @@ export interface B2BProduct {
   sort_order: number;
   in_stock: boolean;
   active: boolean;
+  hidden_for_types: B2BBusinessType[];
   created_at: string;
   updated_at: string;
 }
@@ -115,6 +216,7 @@ export interface B2BClient {
   default_requires_iva: boolean;
   credit_limit_usd: number | null;
   payment_terms_days: number;
+  business_type: B2BBusinessType;
   notes: string | null;
   active: boolean;
   created_at: string;
