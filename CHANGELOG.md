@@ -7,6 +7,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Added
+- **Suscrito Business (Sesión 5 — Mayoristas, Gastos y Rentabilidad Mensual):**
+  - Módulo financiero `BusinessFinancesTab.tsx` y Server Actions en `src/app/business/panel/actions.ts` para alta de mayoristas (`b2b_wholesalers`), compras/retiros (`b2b_wholesaler_purchases`), abonos por nota puntual o saldo acumulado (`b2b_wholesaler_payments` en BCV `$`/`€`) y gastos operativos (`b2b_expenses`).
+  - Tablero mensual de rentabilidad en `/business/panel` (selector por mes `YYYY-MM`, ventas vs. cobrado, costos de mayoristas, gastos operativos, utilidad neta, % de margen, caja libre real y top 5 comercios/productos).
 - **Suscrito Business (Sesión 4 — Tasa BCV Dólar/Euro y Panel del Proveedor):**
   - Sincronización dual de **Tasa BCV Dólar ($)** y **Tasa BCV Euro (€)** en `src/lib/bcv.ts` y `system_config`, con selector `BCV $` ↔ `BCV €` en `/business`, checkout y `/business/panel`.
   - Panel interactivo `/business/panel` (`BusinessPanelClient.tsx` + `panel/actions.ts`): gestión de estados de entrega, registro de abonos parciales/totales, registro de comercios, creación de pedidos en nombre del cliente, editor de precios/costos privados con margen `$`/`%` y subida de fotos vía `/api/business/product-image`.

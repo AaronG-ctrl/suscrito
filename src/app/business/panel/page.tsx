@@ -18,10 +18,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   B2BClient,
   B2BClientPayment,
+  B2BExpense,
   B2BOrder,
   B2BOrderItem,
   B2BProduct,
   B2BProductCost,
+  B2BWholesaler,
+  B2BWholesalerPayment,
+  B2BWholesalerPurchase,
 } from "@/types/business";
 
 export const dynamic = "force-dynamic";
@@ -70,8 +74,11 @@ export default async function BusinessPanelPage() {
     { data: productRows },
     { data: costRows },
     { data: paymentRows },
-    { data: purchases },
-    { data: expenses },
+    { data: wholesalerRows },
+    { data: purchaseRows },
+    { data: wholesalerPaymentRows },
+    { data: expenseRows },
+    { data: orderItemCostRows },
     bcv,
     rateMode,
   ] = await Promise.all([
@@ -80,7 +87,7 @@ export default async function BusinessPanelPage() {
       .select("*")
       .eq("supplier_id", supplier.id)
       .order("created_at", { ascending: false })
-      .limit(100),
+      .limit(200),
     admin
       .from("b2b_clients")
       .select("*")
@@ -102,16 +109,35 @@ export default async function BusinessPanelPage() {
       .select("*")
       .eq("supplier_id", supplier.id)
       .order("paid_at", { ascending: false })
-      .limit(200),
+      .limit(300),
+    admin
+      .from("b2b_wholesalers")
+      .select("*")
+      .eq("supplier_id", supplier.id)
+      .eq("active", true)
+      .order("name", { ascending: true }),
     admin
       .from("b2b_wholesaler_purchases")
-      .select("id, total_usd, paid_usd, status, purchased_at")
-      .eq("supplier_id", supplier.id),
+      .select("*")
+      .eq("supplier_id", supplier.id)
+      .order("purchased_at", { ascending: false })
+      .limit(200),
+    admin
+      .from("b2b_wholesaler_payments")
+      .select("*")
+      .eq("supplier_id", supplier.id)
+      .order("paid_at", { ascending: false })
+      .limit(300),
     admin
       .from("b2b_expenses")
-      .select("id, amount_usd, incurred_at")
+      .select("*")
       .eq("supplier_id", supplier.id)
-      .gte("incurred_at", monthStartIso),
+      .order("incurred_at", { ascending: false })
+      .limit(200),
+    admin
+      .from("b2b_order_item_costs")
+      .select("order_item_id, line_cost_usd")
+      .eq("supplier_id", supplier.id),
     getLiveBcvRate(),
     getB2BRatePreference(),
   ]);
@@ -120,6 +146,10 @@ export default async function BusinessPanelPage() {
   const clients = (clientRows ?? []) as B2BClient[];
   const rawProducts = (productRows ?? []) as B2BProduct[];
   const allPayments = (paymentRows ?? []) as B2BClientPayment[];
+  const wholesalers = (wholesalerRows ?? []) as B2BWholesaler[];
+  const purchases = (purchaseRows ?? []) as B2BWholesalerPurchase[];
+  const wholesalerPayments = (wholesalerPaymentRows ?? []) as B2BWholesalerPayment[];
+  const expenses = (expenseRows ?? []) as B2BExpense[];
 
   const orderIds = rawOrders.map((o) => o.id);
   let orderItems: B2BOrderItem[] = [];
@@ -130,6 +160,23 @@ export default async function BusinessPanelPage() {
       .in("order_id", orderIds)
       .order("created_at", { ascending: true });
     orderItems = (itemRows ?? []) as B2BOrderItem[];
+  }
+
+  const orderIdByItemId = new Map<string, string>();
+  for (const it of orderItems) orderIdByItemId.set(it.id, it.order_id);
+
+  const itemCosts: Array<{ order_id: string; line_cost_usd: number }> = [];
+  for (const row of (orderItemCostRows ?? []) as Array<{
+    order_item_id: string;
+    line_cost_usd: number;
+  }>) {
+    const orderId = orderIdByItemId.get(row.order_item_id);
+    if (orderId) {
+      itemCosts.push({
+        order_id: orderId,
+        line_cost_usd: Number(row.line_cost_usd || 0),
+      });
+    }
   }
 
   const clientsById = new Map<string, B2BClient>();
@@ -197,19 +244,28 @@ export default async function BusinessPanelPage() {
     monthOrders.reduce((acc, o) => acc + Number(o.total_usd || 0), 0)
   );
 
+  // Saldo pendiente real por mayorista (soporta abonos por nota y al saldo acumulado)
   const payableWholesalersUsd = roundMoney(
-    (purchases ?? []).reduce(
-      (acc, p) => acc + calculateB2BOrderBalanceUsd(p.total_usd, p.paid_usd),
-      0
-    )
+    wholesalers.reduce((acc, w) => {
+      const purchased = purchases
+        .filter((p) => p.wholesaler_id === w.id)
+        .reduce((s, p) => s + Number(p.total_usd || 0), 0);
+      const paid = wholesalerPayments
+        .filter((p) => p.wholesaler_id === w.id)
+        .reduce((s, p) => s + Number(p.amount_usd || 0), 0);
+      return acc + Math.max(0, roundMoney(purchased - paid));
+    }, 0)
   );
+
   const monthPurchasesUsd = roundMoney(
-    (purchases ?? [])
+    purchases
       .filter((p) => p.purchased_at >= monthStartIso)
       .reduce((acc, p) => acc + Number(p.total_usd || 0), 0)
   );
   const monthExpensesUsd = roundMoney(
-    (expenses ?? []).reduce((acc, e) => acc + Number(e.amount_usd || 0), 0)
+    expenses
+      .filter((e) => e.incurred_at >= monthStartIso)
+      .reduce((acc, e) => acc + Number(e.amount_usd || 0), 0)
   );
 
   const kpis: PanelKpis = {
@@ -222,7 +278,7 @@ export default async function BusinessPanelPage() {
     activeOrdersCount: activeOrders.length,
     monthSalesUsd,
     monthExpensesUsd,
-    purchasesCount: (purchases ?? []).length,
+    purchasesCount: purchases.length,
   };
 
   return (
@@ -231,6 +287,11 @@ export default async function BusinessPanelPage() {
       orders={orders}
       clients={clients}
       products={products}
+      wholesalers={wholesalers}
+      purchases={purchases}
+      wholesalerPayments={wholesalerPayments}
+      expenses={expenses}
+      itemCosts={itemCosts}
       kpis={kpis}
       tasaBcvUsd={bcv.tasaBcv}
       tasaBcvEur={bcv.tasaBcvEur}

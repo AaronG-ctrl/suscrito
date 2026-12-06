@@ -8,12 +8,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type {
   B2BClient,
   B2BDeliveryStatus,
+  B2BExpenseCategory,
   B2BPaymentMethod,
   B2BPaymentModality,
   B2BPaymentStatus,
   B2BProduct,
   B2BProductCost,
   B2BSupplier,
+  B2BWholesaler,
+  B2BWholesalerPurchaseStatus,
 } from "@/types/business";
 
 function getCaracasTodayIso(): string {
@@ -570,6 +573,217 @@ export async function createB2BProductAction(payload: {
   if (costErr) {
     return { ok: false, error: costErr.message };
   }
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+export async function createB2BWholesalerAction(payload: {
+  supplierId: string;
+  name: string;
+  phone?: string;
+  location?: string;
+  notes?: string;
+}): Promise<{ ok: boolean; wholesaler?: B2BWholesaler; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const name = payload.name.trim();
+  if (!name) {
+    return { ok: false, error: "El nombre del mayorista es obligatorio." };
+  }
+
+  const { data: wholesaler, error } = await access.admin
+    .from("b2b_wholesalers")
+    .insert({
+      supplier_id: payload.supplierId,
+      name,
+      phone: payload.phone?.trim() || null,
+      location: payload.location?.trim() || null,
+      notes: payload.notes?.trim() || null,
+      active: true,
+    })
+    .select("*")
+    .single<B2BWholesaler>();
+
+  if (error || !wholesaler) {
+    return { ok: false, error: error?.message || "No se pudo registrar el mayorista." };
+  }
+
+  revalidateAllBusinessRoutes();
+  return { ok: true, wholesaler };
+}
+
+export async function recordB2BWholesalerPurchaseAction(payload: {
+  supplierId: string;
+  wholesalerId: string;
+  referenceCode?: string;
+  totalUsd: number;
+  dueDate?: string;
+  orderId?: string | null;
+  notes?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const totalUsd = roundMoney(Number(payload.totalUsd));
+  if (!payload.wholesalerId || !Number.isFinite(totalUsd) || totalUsd <= 0) {
+    return { ok: false, error: "Selecciona un mayorista e ingresa un monto mayor a 0." };
+  }
+
+  const { error } = await access.admin
+    .from("b2b_wholesaler_purchases")
+    .insert({
+      supplier_id: payload.supplierId,
+      wholesaler_id: payload.wholesalerId,
+      order_id: payload.orderId || null,
+      reference_code: payload.referenceCode?.trim() || null,
+      total_usd: totalUsd,
+      paid_usd: 0,
+      status: "POR_PAGAR",
+      purchased_at: new Date().toISOString(),
+      due_date: payload.dueDate?.trim() || null,
+      notes: payload.notes?.trim() || null,
+    });
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+export async function recordB2BWholesalerPaymentAction(payload: {
+  supplierId: string;
+  wholesalerId: string;
+  purchaseId?: string | null;
+  amountUsd: number;
+  rateCurrency: B2BRateCurrency;
+  paymentMethod: B2BPaymentMethod;
+  reference?: string;
+  notes?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const amountUsd = roundMoney(Number(payload.amountUsd));
+  if (!payload.wholesalerId || !Number.isFinite(amountUsd) || amountUsd <= 0) {
+    return { ok: false, error: "Selecciona un mayorista e ingresa un abono mayor a 0." };
+  }
+
+  const bcv = await getLiveBcvRate();
+  const rateBs = payload.rateCurrency === "EUR" ? bcv.tasaBcvEur : bcv.tasaBcv;
+  const amountBs = usdToBs(amountUsd, rateBs);
+  const purchaseId = payload.purchaseId?.trim() || null;
+
+  const { error: payErr } = await access.admin
+    .from("b2b_wholesaler_payments")
+    .insert({
+      supplier_id: payload.supplierId,
+      wholesaler_id: payload.wholesalerId,
+      purchase_id: purchaseId,
+      amount_usd: amountUsd,
+      amount_bs: amountBs,
+      exchange_rate_bs: rateBs,
+      payment_method: payload.paymentMethod,
+      reference: payload.reference?.trim() || null,
+      paid_at: new Date().toISOString(),
+      recorded_by_user_id: access.userId,
+      notes: payload.notes?.trim() || null,
+    });
+
+  if (payErr) return { ok: false, error: payErr.message };
+
+  if (purchaseId) {
+    const [{ data: purchaseRow }, { data: paymentRows }] = await Promise.all([
+      access.admin
+        .from("b2b_wholesaler_purchases")
+        .select("id, total_usd")
+        .eq("id", purchaseId)
+        .eq("supplier_id", payload.supplierId)
+        .maybeSingle<{ id: string; total_usd: number }>(),
+      access.admin
+        .from("b2b_wholesaler_payments")
+        .select("amount_usd")
+        .eq("purchase_id", purchaseId),
+    ]);
+
+    if (purchaseRow) {
+      const paidUsd = roundMoney(
+        (paymentRows ?? []).reduce((acc, p) => acc + Number(p.amount_usd || 0), 0)
+      );
+      const totalUsd = roundMoney(Number(purchaseRow.total_usd || 0));
+
+      let nextStatus: B2BWholesalerPurchaseStatus = "POR_PAGAR";
+      if (paidUsd >= totalUsd - 0.01 && totalUsd > 0) {
+        nextStatus = "PAGADO";
+      } else if (paidUsd > 0) {
+        nextStatus = "ABONADO";
+      }
+
+      const { error: updErr } = await access.admin
+        .from("b2b_wholesaler_purchases")
+        .update({
+          paid_usd: paidUsd,
+          status: nextStatus,
+        })
+        .eq("id", purchaseId)
+        .eq("supplier_id", payload.supplierId);
+
+      if (updErr) return { ok: false, error: updErr.message };
+    }
+  }
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+export async function createB2BExpenseAction(payload: {
+  supplierId: string;
+  category: B2BExpenseCategory;
+  description: string;
+  amountUsd: number;
+  orderId?: string | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const description = payload.description.trim();
+  const amountUsd = roundMoney(Number(payload.amountUsd));
+
+  if (!description || !Number.isFinite(amountUsd) || amountUsd <= 0) {
+    return { ok: false, error: "Ingresa una descripción y un monto mayor a 0." };
+  }
+
+  const { error } = await access.admin.from("b2b_expenses").insert({
+    supplier_id: payload.supplierId,
+    category: payload.category,
+    description,
+    amount_usd: amountUsd,
+    incurred_at: new Date().toISOString(),
+    order_id: payload.orderId || null,
+    recorded_by_user_id: access.userId,
+  });
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+export async function deleteB2BExpenseAction(payload: {
+  supplierId: string;
+  expenseId: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const { error } = await access.admin
+    .from("b2b_expenses")
+    .delete()
+    .eq("id", payload.expenseId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (error) return { ok: false, error: error.message };
 
   revalidateAllBusinessRoutes();
   return { ok: true };
