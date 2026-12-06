@@ -7,6 +7,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Changed
+- **Suscrito Business (botón compacto de regreso a Hogar en `BusinessShell.tsx`):**
+  - Reemplazado el selector dual `ModeSwitcher` en la cabecera de Business (`src/components/business/BusinessShell.tsx`) por un botón compacto con ícono de casita (`Home`) — y etiqueta `Hogar` oculta en móvil (`hidden sm:inline`) — con el mismo estilo visual del botón para pasar de Hogar a Business en `AppShell.tsx`.
 - **Suscrito Business (IVA a nivel de carrito y desglose Base + IVA + Total):**
   - Eliminado el selector `Sin IVA / +16% IVA` y las etiquetas `s/ IVA` / `c/ IVA` del explorador de catálogo, barra flotante y consultas por producto en `/business` (`BusinessCatalogView.tsx`), mostrando precios base limpios.
   - Creado el componente compartido `BusinessIvaSummaryCard.tsx` con selector dual **Nota de entrega (Sin IVA) ↔ Factura fiscal (+16% IVA)** aplicado sobre todo el carrito y desglose completo **Base imponible + IVA + Total** en USD y Bs. (recordando la preferencia del comercio y del pedido al repetir).

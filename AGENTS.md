@@ -18,7 +18,7 @@ Cada sesión nueva debe ejecutar **exactamente un cambio acotado y verificable**
 1. Ejecuta `npm.cmd run check` (`tsc --noEmit` + `next build`) y confirma salida `0`.
 2. Si modificaste mapas o navegación, verifica que existan `0` enlaces externos a Waze o Google Maps.
 3. Actualiza [docs/STATE.md](./docs/STATE.md) y [CHANGELOG.md](./CHANGELOG.md).
-4. Haz un commit limpio en la rama de la sesión, haz merge a `main` cuando quede aprobado y deja el árbol de trabajo limpio (`git status -sb`).
+4. Haz un commit limpio en la rama de la sesión. Una vez que el usuario haya confirmado que está conforme con el plan o los cambios solicitados (y tras pasar `npm.cmd run check`), haz merge a `main` y despliega automáticamente a producción (`npx.cmd vercel --prod --yes`), dejando el árbol de trabajo limpio (`git status -sb`).
 
 ## Reglas técnicas e invariantes críticas
 

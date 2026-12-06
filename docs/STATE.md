@@ -26,7 +26,7 @@
 ## Suscrito Business (piloto Insumos Fasano — integrado y en vivo en `main`)
 
 - **Sesiones 1–6 desplegadas en producción (`https://suscrito-omega.vercel.app/business`):**
-  - **Fundación B2B y navegación dual:** 13 tablas `b2b_*` con RLS (`Insumos Fasano` activo), switcher **Hogar ↔ Business** y header minimalista sin solapamientos.
+  - **Fundación B2B y navegación dual:** 13 tablas `b2b_*` con RLS (`Insumos Fasano` activo), botón compacto **Hogar ↔ Business** (ícono de casita en Business homologado con el botón Business en Hogar) y header minimalista sin solapamientos.
   - **Catálogo real:** `77` productos en `8` categorías (`b2b_products` + `b2b_product_costs`) + bucket público `b2b_product_images`.
   - **Carrito, checkout flexible y desglose de IVA:** modalidades `Contra entrega`, `A crédito / Abonos`, `Pago inmediato`, tasa dual **BCV Dólar ($) / BCV Euro (€)** y repetición en 1 toque desde `/business` o `/business/cuenta`. El catálogo y la barra flotante muestran precios base limpios, y la opción de IVA (`Nota de entrega` sin IVA vs. `Factura fiscal` `+16% IVA`) junto al desglose **Base imponible + IVA + Total** en USD y Bs. (`BusinessIvaSummaryCard.tsx`) viven dentro del carrito antes de confirmar tanto en `/business` como al tomar pedidos desde `/business/panel`.
   - **Estado de cuenta del comercio (`/business/cuenta`):** saldo pendiente transparente desglosado por pedido y productos + historial de abonos.
