@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
+import { LAST_ROUTE_COOKIE } from "@/lib/authRedirect";
 import { createClient } from "@/lib/supabase/client";
 
 export function LogoutButton() {
@@ -13,6 +14,8 @@ export function LogoutButton() {
     setLoading(true);
     const supabase = createClient();
     await supabase.auth.signOut();
+    const secureFlag = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${LAST_ROUTE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secureFlag}`;
     router.push("/login");
     router.refresh();
   }

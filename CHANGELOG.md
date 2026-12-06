@@ -31,6 +31,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 - Switcher dual **Suscrito Hogar ↔ Suscrito Business** (`ModeSwitcher`, integrado en portada `WelcomeFlow`, `AppShell`, `middleware.ts` y `/login`) junto a `BusinessShell` y las rutas `/business`, `/business/cuenta` (estado de cuenta transparente del comercio) y `/business/panel` (tablero financiero del proveedor).
 
 ### Fixed
+- **Persistencia de sesión y acceso directo sin bienvenida:** cookies de autenticación persistentes (`400` días), preservación de cookies de refresco en redirecciones de `src/middleware.ts`, componente `SessionKeepAlive.tsx` al retomar la PWA móvil, y redirección automática desde `/` hacia la última ruta activa del usuario (`suscrito_last_route`) o su pantalla principal según rol/negocio.
 - Eliminado solapamiento en el header móvil de `BusinessShell.tsx` / `ModeSwitcher.tsx` y simplificada la densidad visual superior en `/business` y `/business/panel`.
 
 ## [1.0.0] - 2026-12-06
