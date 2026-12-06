@@ -3,13 +3,16 @@
 import React, { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  BellRing,
   Camera,
   Check,
   ClipboardList,
   DollarSign,
   Edit3,
+  MapPin,
   MessageCircle,
   Minus,
+  Navigation,
   Package,
   Plus,
   RefreshCw,
@@ -27,11 +30,18 @@ import {
   updateB2BRateConfigAction,
 } from "@/app/business/panel/actions";
 import { BusinessFinancesTab } from "@/components/business/BusinessFinancesTab";
+import {
+  BusinessGpsDispatch,
+  type B2BNavTarget,
+  type B2BPinTarget,
+} from "@/components/business/BusinessGpsDispatch";
+import { BusinessRemindersSheet } from "@/components/business/BusinessRemindersSheet";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { B2BRateCurrency } from "@/lib/bcv";
+import { parseGpsFromAddress, stripGpsFromAddress } from "@/lib/geo";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_DELIVERY_STATUS_META,
@@ -225,6 +235,105 @@ export function BusinessPanelClient({
   );
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingUploadProductId = useRef<string | null>(null);
+
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [pinTarget, setPinTarget] = useState<B2BPinTarget | null>(null);
+  const [navTarget, setNavTarget] = useState<B2BNavTarget | null>(null);
+  const [gpsStartingId, setGpsStartingId] = useState<string | null>(null);
+
+  const remindersAlertCount = useMemo(() => {
+    const active = orders.filter(
+      (o) => o.delivery_status !== "CANCELADO" && o.payment_status !== "ANULADO"
+    );
+    const debtClients = new Set<string>();
+    const latestByClient = new Map<string, string>();
+
+    for (const o of active) {
+      if (Number(o.total_usd) - Number(o.paid_usd) > 0.01) {
+        debtClients.add(o.client_id);
+      }
+      const prev = latestByClient.get(o.client_id);
+      if (!prev || o.created_at > prev) latestByClient.set(o.client_id, o.created_at);
+    }
+
+    let restockCount = 0;
+    const nowMs = Date.now();
+    for (const [, iso] of latestByClient.entries()) {
+      if (nowMs - new Date(iso).getTime() >= 10 * 24 * 60 * 60 * 1000) {
+        restockCount++;
+      }
+    }
+
+    return debtClients.size + restockCount;
+  }, [orders]);
+
+  async function handleStartGpsForOrder(order: PanelOrderRow) {
+    setGpsStartingId(order.id);
+    const rawAddr = order.delivery_address || order.client?.address || "";
+    let coords = parseGpsFromAddress(rawAddr);
+    let resolvedAddress = rawAddr;
+
+    if (!coords && stripGpsFromAddress(rawAddr).length >= 3) {
+      try {
+        const res = await fetch(
+          `/api/geo/search?q=${encodeURIComponent(stripGpsFromAddress(rawAddr))}`
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            results?: Array<{ lat: number; lon: number }>;
+          };
+          const first = data.results?.[0];
+          if (first && Number.isFinite(first.lat) && Number.isFinite(first.lon)) {
+            coords = { lat: first.lat, lng: first.lon };
+            resolvedAddress = `${stripGpsFromAddress(rawAddr)} [GPS: ${first.lat.toFixed(
+              5
+            )}, ${first.lon.toFixed(5)}]`;
+          }
+        }
+      } catch {
+        // Fallback to manual pin picker
+      }
+    }
+
+    if (!coords) {
+      setGpsStartingId(null);
+      setPinTarget({
+        clientId: order.client_id,
+        clientName: order.client?.business_name ?? "Comercio",
+        initialAddress: rawAddr,
+        orderId: order.id,
+        openNavAfterSave: true,
+        orderForNav: order,
+      });
+      return;
+    }
+
+    if (
+      order.delivery_status === "RECIBIDO" ||
+      order.delivery_status === "PREPARANDO"
+    ) {
+      await updateB2BOrderDeliveryStatusAction({
+        supplierId: supplier.id,
+        orderId: order.id,
+        deliveryStatus: "EN_RUTA",
+      });
+      router.refresh();
+    }
+
+    setGpsStartingId(null);
+    setNavTarget({
+      order: {
+        ...order,
+        delivery_status:
+          order.delivery_status === "RECIBIDO" ||
+          order.delivery_status === "PREPARANDO"
+            ? "EN_RUTA"
+            : order.delivery_status,
+        delivery_address: resolvedAddress,
+      },
+      coords,
+    });
+  }
 
   const clientBalances = useMemo(() => {
     const map = new Map<string, number>();
@@ -716,15 +825,31 @@ export function BusinessPanelClient({
               ))}
             </div>
 
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => openCreateOrderModal()}
-              disabled={clients.length === 0}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Crear pedido
-            </Button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRemindersOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+              >
+                <BellRing className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                <span>Recordatorios</span>
+                {remindersAlertCount > 0 && (
+                  <span className="rounded-full bg-mint px-1.5 py-0.5 text-[10px] font-extrabold text-ink">
+                    {remindersAlertCount}
+                  </span>
+                )}
+              </button>
+
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => openCreateOrderModal()}
+                disabled={clients.length === 0}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Crear pedido
+              </Button>
+            </div>
           </div>
 
           {clients.length === 0 && (
@@ -853,7 +978,20 @@ export function BusinessPanelClient({
                         ))}
                       </select>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {order.delivery_status !== "CANCELADO" &&
+                          order.delivery_status !== "ENTREGADO" && (
+                            <button
+                              type="button"
+                              disabled={gpsStartingId === order.id}
+                              onClick={() => handleStartGpsForOrder(order)}
+                              className="inline-flex h-9 items-center gap-1 rounded-lg border border-mint/40 bg-mint/15 px-2.5 text-xs font-bold text-ocean hover:bg-mint/25 disabled:opacity-50 dark:text-mint"
+                            >
+                              <Navigation className="h-3.5 w-3.5" />
+                              {gpsStartingId === order.id ? "..." : "GPS"}
+                            </button>
+                          )}
+
                         {clientWa && (
                           <a
                             href={clientWa}
@@ -937,12 +1075,12 @@ export function BusinessPanelClient({
                       </p>
                       {client.address && (
                         <p className="truncate text-[11px] text-secondary">
-                          {client.address}
+                          {stripGpsFromAddress(client.address)}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
                       <div className="text-right">
                         <p className="text-[10px] text-secondary">Saldo pendiente</p>
                         <p
@@ -955,6 +1093,22 @@ export function BusinessPanelClient({
                           {formatUsd(pending)}
                         </p>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPinTarget({
+                            clientId: client.id,
+                            clientName: client.business_name,
+                            initialAddress: client.address ?? "",
+                          })
+                        }
+                        title="Fijar pin GPS"
+                        className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <MapPin className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                        <span className="hidden sm:inline">Pin GPS</span>
+                      </button>
 
                       <Button
                         variant="outline"
@@ -1647,6 +1801,26 @@ export function BusinessPanelClient({
           </Button>
         </form>
       </BottomSheet>
+
+      <BusinessGpsDispatch
+        supplierId={supplier.id}
+        pinTarget={pinTarget}
+        onClosePin={() => setPinTarget(null)}
+        navTarget={navTarget}
+        onCloseNav={() => setNavTarget(null)}
+        onOpenNav={(next) => setNavTarget(next)}
+      />
+
+      <BusinessRemindersSheet
+        open={remindersOpen}
+        onClose={() => setRemindersOpen(false)}
+        supplier={supplier}
+        orders={orders}
+        clients={clients}
+        tasaBcvUsd={liveUsd}
+        tasaBcvEur={liveEur}
+        rateMode={rateMode}
+      />
     </div>
   );
 }
