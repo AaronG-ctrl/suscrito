@@ -13,6 +13,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Actualizados `src/app/page.tsx` y `src/components/landing/WelcomeFlow.tsx` para mostrar inmediatamente la pantalla de bienvenida animada (logo `SuscritoLogo`, nombre `"Suscrito"` e indicador `"Abriendo tu panel..."`) mientras se resuelve y carga el panel destino.
 
 ### Changed
+- **Suscrito Business (`/business/panel` — navegación inferior y pestaña Resumen en Insumos Fasano):**
+  - Movido el menú principal del proveedor (`Pedidos`, `Comercios`, `Catálogo`, `Finanzas`) desde la parte superior de `BusinessPanelClient.tsx` a la barra de navegación inferior en `BusinessShell.tsx`, homologado con el mismo estilo de botones e íconos pill del resto de la app (`AppShell.tsx` y vista cliente Business) y sincronizado mediante `?tab=` y evento `suscrito:business-panel-tab`.
+  - Movido el bloque de KPIs principales (`Por cobrar`, `Por pagar mayoristas`, `Ganancia mes`, `Caja libre`) a una nueva opción **Resumen** en dicha barra inferior para despejar la vista principal del panel.
+  - Renombrada la etiqueta abreviada `"Por pagar may."` a `"Por pagar mayoristas"`.
 - **Suscrito Business (botón compacto de regreso a Hogar en `BusinessShell.tsx`):**
   - Reemplazado el selector dual `ModeSwitcher` en la cabecera de Business (`src/components/business/BusinessShell.tsx`) por un botón compacto con ícono de casita (`Home`) — y etiqueta `Hogar` oculta en móvil (`hidden sm:inline`) — con el mismo estilo visual del botón para pasar de Hogar a Business en `AppShell.tsx`.
 - **Suscrito Business (IVA a nivel de carrito y desglose Base + IVA + Total):**
