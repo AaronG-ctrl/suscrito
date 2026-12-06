@@ -15,6 +15,8 @@ import {
   type B2BExpenseCategory,
   type B2BFollowupSource,
   type B2BMemberRole,
+  type B2BOrder,
+  type B2BOrderItem,
   type B2BPaymentMethod,
   type B2BPaymentModality,
   type B2BPaymentStatus,
@@ -1195,4 +1197,230 @@ export async function deleteB2BClientFollowupAction(payload: {
 
   revalidateAllBusinessRoutes();
   return { ok: true };
+}
+
+export async function confirmB2BOrderQuoteAction(payload: {
+  supplierId: string;
+  orderId: string;
+  includesIva: boolean;
+  rateCurrency: B2BRateCurrency;
+  quoteNotes?: string;
+  updateCatalogPrices?: boolean;
+  items: Array<{
+    itemId: string;
+    productId: string | null;
+    qty: number;
+    unitPriceUsd: number;
+  }>;
+}): Promise<{
+  ok: boolean;
+  orderNumber?: number;
+  subtotalUsd?: number;
+  ivaAmountUsd?: number;
+  totalUsd?: number;
+  exchangeRateBs?: number;
+  error?: string;
+}> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const [{ data: order }, { data: supplier }, { data: existingItems }, bcv] =
+    await Promise.all([
+      access.admin
+        .from("b2b_orders")
+        .select("id, order_number, delivery_status, iva_pct")
+        .eq("id", payload.orderId)
+        .eq("supplier_id", payload.supplierId)
+        .maybeSingle<
+          Pick<B2BOrder, "id" | "order_number" | "delivery_status" | "iva_pct">
+        >(),
+      access.admin
+        .from("b2b_suppliers")
+        .select("id, default_iva_pct")
+        .eq("id", payload.supplierId)
+        .maybeSingle<Pick<B2BSupplier, "id" | "default_iva_pct">>(),
+      access.admin
+        .from("b2b_order_items")
+        .select("id, product_id, qty")
+        .eq("order_id", payload.orderId),
+      getLiveBcvRate(),
+    ]);
+
+  if (!order || !supplier) {
+    return { ok: false, error: "Pedido o proveedor no encontrado." };
+  }
+
+  if (
+    order.delivery_status !== "POR_COTIZAR" &&
+    order.delivery_status !== "COTIZADO"
+  ) {
+    return {
+      ok: false,
+      error: "Solo puedes cotizar pedidos pendientes o presupuestos abiertos.",
+    };
+  }
+
+  const existingItemMap = new Map<
+    string,
+    Pick<B2BOrderItem, "id" | "product_id" | "qty">
+  >();
+  for (const row of existingItems ?? []) {
+    existingItemMap.set(row.id, row);
+  }
+
+  const validItems: Array<{
+    itemId: string;
+    productId: string | null;
+    qty: number;
+    unitPriceUsd: number;
+    lineTotalUsd: number;
+  }> = [];
+  const removedItemIds: string[] = [];
+
+  for (const raw of payload.items ?? []) {
+    const existing = existingItemMap.get(raw.itemId);
+    if (!existing) continue;
+
+    const qty = Math.round(Number(raw.qty));
+    const unitPriceUsd = roundMoney(Number(raw.unitPriceUsd));
+
+    if (!Number.isFinite(qty) || qty <= 0) {
+      removedItemIds.push(existing.id);
+      continue;
+    }
+
+    if (!Number.isFinite(unitPriceUsd) || unitPriceUsd < 0) {
+      return {
+        ok: false,
+        error: "Todos los precios unitarios deben ser válidos (0 o mayor).",
+      };
+    }
+
+    const clampedQty = Math.min(500, qty);
+    const lineTotalUsd = roundMoney(unitPriceUsd * clampedQty);
+
+    validItems.push({
+      itemId: existing.id,
+      productId: existing.product_id,
+      qty: clampedQty,
+      unitPriceUsd,
+      lineTotalUsd,
+    });
+  }
+
+  if (validItems.length === 0) {
+    return {
+      ok: false,
+      error: "El presupuesto debe tener al menos 1 producto con cantidad mayor a 0.",
+    };
+  }
+
+  if (removedItemIds.length > 0) {
+    await access.admin
+      .from("b2b_order_item_costs")
+      .delete()
+      .in("order_item_id", removedItemIds);
+    await access.admin
+      .from("b2b_order_items")
+      .delete()
+      .in("id", removedItemIds)
+      .eq("order_id", order.id);
+  }
+
+  const keptIds = validItems.map((v) => v.itemId);
+  const { data: costRows } = await access.admin
+    .from("b2b_order_item_costs")
+    .select("order_item_id, unit_cost_usd")
+    .in("order_item_id", keptIds);
+
+  const unitCostByItemId = new Map<string, number>();
+  for (const c of costRows ?? []) {
+    unitCostByItemId.set(c.order_item_id, Number(c.unit_cost_usd || 0));
+  }
+
+  for (const item of validItems) {
+    const { error: itemUpdErr } = await access.admin
+      .from("b2b_order_items")
+      .update({
+        qty: item.qty,
+        unit_price_usd: item.unitPriceUsd,
+        line_total_usd: item.lineTotalUsd,
+      })
+      .eq("id", item.itemId)
+      .eq("order_id", order.id);
+
+    if (itemUpdErr) {
+      return { ok: false, error: itemUpdErr.message };
+    }
+
+    const unitCost = unitCostByItemId.get(item.itemId);
+    if (unitCost !== undefined) {
+      await access.admin
+        .from("b2b_order_item_costs")
+        .update({ line_cost_usd: roundMoney(unitCost * item.qty) })
+        .eq("order_item_id", item.itemId);
+    }
+  }
+
+  if (payload.updateCatalogPrices) {
+    const nowProdIso = new Date().toISOString();
+    for (const item of validItems) {
+      if (!item.productId) continue;
+      await access.admin
+        .from("b2b_products")
+        .update({
+          sale_price_usd: item.unitPriceUsd,
+          updated_at: nowProdIso,
+        })
+        .eq("id", item.productId)
+        .eq("supplier_id", payload.supplierId);
+    }
+  }
+
+  const rawSubtotalUsd = roundMoney(
+    validItems.reduce((acc, i) => acc + i.lineTotalUsd, 0)
+  );
+  const ivaPct = Number(order.iva_pct ?? supplier.default_iva_pct ?? 16);
+  const totals = calculateB2BOrderTotals({
+    subtotalUsd: rawSubtotalUsd,
+    includesIva: Boolean(payload.includesIva),
+    ivaPct,
+  });
+
+  const rateBs = payload.rateCurrency === "EUR" ? bcv.tasaBcvEur : bcv.tasaBcv;
+  const nowIso = new Date().toISOString();
+  const quoteNotes = payload.quoteNotes?.trim() || null;
+
+  const { error: orderUpdErr } = await access.admin
+    .from("b2b_orders")
+    .update({
+      delivery_status: "COTIZADO",
+      includes_iva: Boolean(payload.includesIva),
+      document_type: payload.includesIva ? "FACTURA_FISCAL" : "NOTA_ENTREGA",
+      iva_pct: ivaPct,
+      subtotal_usd: totals.subtotal_usd,
+      iva_amount_usd: totals.iva_amount_usd,
+      total_usd: totals.total_usd,
+      exchange_rate_bs: rateBs,
+      quote_notes: quoteNotes,
+      quoted_at: nowIso,
+      updated_at: nowIso,
+    })
+    .eq("id", order.id)
+    .eq("supplier_id", payload.supplierId);
+
+  if (orderUpdErr) {
+    return { ok: false, error: orderUpdErr.message };
+  }
+
+  revalidateAllBusinessRoutes();
+
+  return {
+    ok: true,
+    orderNumber: order.order_number,
+    subtotalUsd: totals.subtotal_usd,
+    ivaAmountUsd: totals.iva_amount_usd,
+    totalUsd: totals.total_usd,
+    exchangeRateBs: rateBs,
+  };
 }

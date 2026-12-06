@@ -49,6 +49,10 @@
 
 - **Rama `feat/b2b-followups-panel` (migración SQL ya aplicada en Supabase; lista para merge/deploy):**
   - **Bandeja de Seguimientos WhatsApp (`BusinessRemindersSheet.tsx` + `src/lib/b2bFollowups.ts`):** feed unificado tipo bandeja de salida con acción recomendada (**Pedir insumos** vs **Cobro / Abono** de facturas pendientes), 5 estilos rotativos de mensaje humano autocompletado y editable antes de abrir `wa.me`, seguimientos periódicos (`b2b_client_followups`), sugerencias deterministas `$0/mes` según historial + `business_type`, botón **Atendido** y acceso directo desde `Pedidos` y `Comercios`.
+- **Flujo de Presupuestos B2B (`feat/b2b-quote-approval` — migración `add_b2b_quote_workflow` aplicada en Supabase):**
+  - **Precios ocultos en `/business`:** el catálogo público/cliente (`src/app/business/page.tsx` + `BusinessCatalogView.tsx`) no consulta ni muestra `sale_price_usd`; el cliente arma su lista y envía una solicitud sin precios (`delivery_status: "POR_COTIZAR"`).
+  - **Cotización en `/business/panel`:** el proveedor confirma o ajusta precios y cantidades ítem por ítem en `BusinessQuoteEditorSheet.tsx` (prellenados con el precio actual del catálogo y referencia privada de costo/margen) mediante `confirmB2BOrderQuoteAction`, pasando el pedido a `"COTIZADO"` con aviso 1-toque por WhatsApp.
+  - **Aprobación del comercio en `/business/cuenta`:** el cliente revisa el presupuesto desglosado en USD/Bs y decide aprobarlo (`"RECIBIDO"`) o rechazarlo (`"CANCELADO"`) mediante `BusinessQuoteDecisionActions.tsx` + `respondToB2BQuoteAction`, con aviso 1-toque por WhatsApp y exclusión de solicitudes no aprobadas en saldos y rentabilidad (`isB2BOrderBillable`).
 - **Propietarias Insumos Fasano y canales WhatsApp duales:**
   - Cuentas `owner` activas para **Rosa Fasano** (`0412-0156213`) y **Liset Fasano** (`0412-3036279`) vinculadas en `b2b_supplier_members` y visibles en `Equipo` (`BusinessTeamSheet.tsx`).
   - Selector igualitario de canales WhatsApp (`BusinessWhatsappChannels.tsx`) en `/business` (cabecera, consulta por producto, carrito invitado y confirmación de pedido) mostrando ambas líneas sin jerarquía visual entre propietarias.

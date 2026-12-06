@@ -1,3 +1,5 @@
+import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
+
 export interface B2BWhatsappChannel {
   label: string;
   phone: string;
@@ -23,4 +25,71 @@ export function buildB2BWhatsappUrl(
   if (!digits) return null;
   if (!message) return `https://wa.me/${digits}`;
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Builds the WhatsApp message sent by the supplier when a quote is ready for client approval.
+ */
+export function buildB2BQuoteWhatsappText(params: {
+  supplierName: string;
+  businessName: string;
+  orderNumber: number;
+  items: Array<{
+    productName: string;
+    presentation: string;
+    qty: number;
+    unitPriceUsd: number;
+    lineTotalUsd: number;
+  }>;
+  includesIva: boolean;
+  ivaPct: number;
+  subtotalUsd: number;
+  ivaAmountUsd: number;
+  totalUsd: number;
+  exchangeRateBs?: number | null;
+  quoteNotes?: string | null;
+  accountUrl?: string;
+}): string {
+  const {
+    supplierName,
+    businessName,
+    orderNumber,
+    items,
+    includesIva,
+    ivaPct,
+    subtotalUsd,
+    ivaAmountUsd,
+    totalUsd,
+    exchangeRateBs,
+    quoteNotes,
+    accountUrl = "https://suscrito-omega.vercel.app/business/cuenta",
+  } = params;
+
+  const lines = items.map(
+    (item) =>
+      `• ${item.qty} × ${item.productName} (${item.presentation}) · ${formatUsd(
+        item.unitPriceUsd
+      )} c/u = ${formatUsd(item.lineTotalUsd)}`
+  );
+
+  const rate = Number(exchangeRateBs || 0);
+  const totalBsSuffix =
+    rate > 0 ? ` (${formatBs(usdToBs(roundMoney(totalUsd), rate))})` : "";
+
+  return [
+    `Hola ${businessName}, te saluda ${supplierName}.`,
+    `Ya confirmamos los precios de tu Presupuesto #${orderNumber}:`,
+    ...lines,
+    "",
+    ...(includesIva
+      ? [
+          `Base imponible: ${formatUsd(subtotalUsd)}`,
+          `IVA (${ivaPct.toFixed(0)}%): ${formatUsd(ivaAmountUsd)}`,
+        ]
+      : []),
+    `Total: ${formatUsd(totalUsd)}${totalBsSuffix}`,
+    ...(quoteNotes?.trim() ? [`Nota: ${quoteNotes.trim()}`] : []),
+    "",
+    `Revísalo y aprueba o rechaza aquí: ${accountUrl}`,
+  ].join("\n");
 }

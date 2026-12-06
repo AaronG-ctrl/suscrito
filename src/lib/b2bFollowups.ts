@@ -2,6 +2,7 @@ import type { PanelOrderRow } from "@/components/business/BusinessPanelClient";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_BUSINESS_TYPE_SHORT_LABELS,
+  isB2BOrderBillable,
   isProductVisibleForBusinessType,
   normalizeB2BBusinessType,
   type B2BBusinessType,
@@ -337,10 +338,7 @@ export function buildFollowupSuggestions(params: {
 
   const validOrdersByClient = new Map<string, PanelOrderRow[]>();
   for (const order of orders) {
-    if (
-      order.delivery_status === "CANCELADO" ||
-      order.payment_status === "ANULADO"
-    ) {
+    if (!isB2BOrderBillable(order)) {
       continue;
     }
     const list = validOrdersByClient.get(order.client_id) ?? [];
@@ -524,9 +522,7 @@ export function buildFollowupOutboxFeed(params: {
   const clientsById = new Map<string, B2BClient>();
   for (const c of clients) clientsById.set(c.id, c);
 
-  const activeOrders = orders.filter(
-    (o) => o.delivery_status !== "CANCELADO" && o.payment_status !== "ANULADO"
-  );
+  const activeOrders = orders.filter((o) => isB2BOrderBillable(o));
 
   const items: OutboxItem[] = [];
 
