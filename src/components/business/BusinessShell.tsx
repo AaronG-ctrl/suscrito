@@ -1,9 +1,19 @@
 "use client";
 
-import React from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Home, LogIn, ReceiptText, Store } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import {
+  ClipboardList,
+  Home,
+  LogIn,
+  Package,
+  ReceiptText,
+  Store,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { SuscritoLogo } from "@/components/brand/SuscritoLogo";
 import { LogoutButton } from "@/components/layout/LogoutButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -14,6 +24,107 @@ interface BusinessShellProps {
   isAdmin: boolean;
   hogarHref: string;
   children: React.ReactNode;
+}
+
+interface SupplierNavItem {
+  tabKey: "pedidos" | "comercios" | "catalogo" | "finanzas" | "resumen";
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const SUPPLIER_NAV_ITEMS: SupplierNavItem[] = [
+  { tabKey: "pedidos", label: "Pedidos", icon: ClipboardList },
+  { tabKey: "comercios", label: "Comercios", icon: Users },
+  { tabKey: "catalogo", label: "Catálogo", icon: Package },
+  { tabKey: "finanzas", label: "Finanzas", icon: TrendingUp },
+  { tabKey: "resumen", label: "Resumen", icon: Wallet },
+];
+
+const VALID_SUPPLIER_TABS = new Set<string>(
+  SUPPLIER_NAV_ITEMS.map((item) => item.tabKey)
+);
+
+function SupplierBottomNavItems() {
+  const searchParams = useSearchParams();
+  const initialParam = searchParams.get("tab") || "pedidos";
+  const [activeTab, setActiveTab] = useState<string>(() =>
+    VALID_SUPPLIER_TABS.has(initialParam) ? initialParam : "pedidos"
+  );
+
+  useEffect(() => {
+    const param = searchParams.get("tab") || "pedidos";
+    setActiveTab(VALID_SUPPLIER_TABS.has(param) ? param : "pedidos");
+  }, [searchParams]);
+
+  useEffect(() => {
+    const syncFromEvent = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail && VALID_SUPPLIER_TABS.has(detail)) {
+        setActiveTab(detail);
+      }
+    };
+    const syncFromHistory = () => {
+      const params = new URLSearchParams(window.location.search);
+      const param = params.get("tab") || "pedidos";
+      setActiveTab(VALID_SUPPLIER_TABS.has(param) ? param : "pedidos");
+    };
+
+    window.addEventListener("suscrito:business-panel-tab", syncFromEvent);
+    window.addEventListener("popstate", syncFromHistory);
+    return () => {
+      window.removeEventListener("suscrito:business-panel-tab", syncFromEvent);
+      window.removeEventListener("popstate", syncFromHistory);
+    };
+  }, []);
+
+  return (
+    <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-1 sm:px-2">
+      {SUPPLIER_NAV_ITEMS.map((item) => {
+        const Icon = item.icon;
+        const isActive = activeTab === item.tabKey;
+
+        return (
+          <button
+            key={item.tabKey}
+            type="button"
+            onClick={() => {
+              const nextTab = item.tabKey;
+              setActiveTab(nextTab);
+              window.history.replaceState(
+                null,
+                "",
+                `/business/panel?tab=${nextTab}`
+              );
+              window.dispatchEvent(
+                new CustomEvent("suscrito:business-panel-tab", {
+                  detail: nextTab,
+                })
+              );
+              document
+                .getElementById("business-main-scroll")
+                ?.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className={`touch-manipulation flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-all active:scale-95 ${
+              isActive
+                ? "text-ocean dark:text-slate-100"
+                : "text-secondary hover:text-ocean dark:text-slate-400 dark:hover:text-slate-100"
+            }`}
+          >
+            <span
+              className={`flex h-7 w-11 items-center justify-center rounded-full transition-colors duration-150 ${
+                isActive
+                  ? "bg-mint/20 text-ocean dark:text-mint"
+                  : "text-secondary dark:text-slate-400"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+            </span>
+            <span className="max-w-full truncate px-0.5">{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function BusinessShell({
@@ -33,11 +144,7 @@ export function BusinessShell({
   ];
 
   return (
-    <div
-      className={`flex h-dvh flex-col overflow-hidden bg-appbg sm:block sm:h-auto sm:min-h-screen sm:overflow-visible ${
-        isSupplierView ? "sm:pb-8" : "sm:pb-24"
-      }`}
-    >
+    <div className="flex h-dvh flex-col overflow-hidden bg-appbg sm:block sm:h-auto sm:min-h-screen sm:overflow-visible sm:pb-24">
       <header className="shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur sm:sticky sm:top-0 sm:z-30 dark:border-slate-800 dark:bg-[#090f1a]/95">
         <div className="mx-auto flex h-14 max-w-2xl items-center justify-between gap-2 px-4">
           <Link
@@ -115,16 +222,26 @@ export function BusinessShell({
         )}
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col overflow-y-auto px-4 py-3.5 sm:block sm:overflow-visible sm:py-5">
+      <main
+        id="business-main-scroll"
+        className="mx-auto flex w-full max-w-2xl flex-1 flex-col overflow-y-auto px-4 py-3.5 sm:block sm:overflow-visible sm:py-5"
+      >
         {children}
       </main>
 
-      {/* Bottom nav únicamente en la vista de comercio cliente (el panel proveedor tiene sus 4 tabs arriba) */}
-      {!isSupplierView && (
-        <nav
-          aria-label="Navegación Suscrito Business"
-          className="shrink-0 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:fixed sm:bottom-0 sm:left-0 sm:right-0 sm:z-30 sm:pb-0 dark:border-slate-800 dark:bg-[#090f1a]/95"
-        >
+      <nav
+        aria-label={
+          isSupplierView
+            ? "Navegación del panel proveedor"
+            : "Navegación Suscrito Business"
+        }
+        className="shrink-0 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:fixed sm:bottom-0 sm:left-0 sm:right-0 sm:z-30 sm:pb-0 dark:border-slate-800 dark:bg-[#090f1a]/95"
+      >
+        {isSupplierView ? (
+          <Suspense fallback={<div className="h-16" />}>
+            <SupplierBottomNavItems />
+          </Suspense>
+        ) : (
           <div className="mx-auto flex h-16 max-w-2xl items-center justify-around px-2">
             {clientNavItems.map((item) => {
               const Icon = item.icon;
@@ -156,8 +273,8 @@ export function BusinessShell({
               );
             })}
           </div>
-        </nav>
-      )}
+        )}
+      </nav>
     </div>
   );
 }

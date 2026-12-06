@@ -6,7 +6,6 @@ import {
   BellRing,
   Camera,
   Check,
-  ClipboardList,
   Copy,
   DollarSign,
   Edit3,
@@ -20,9 +19,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  TrendingUp,
   UserCog,
-  Users,
 } from "lucide-react";
 import {
   createB2BClientAction,
@@ -131,7 +128,14 @@ interface BusinessPanelClientProps {
   canManageTeam: boolean;
 }
 
-type PanelTab = "pedidos" | "comercios" | "catalogo" | "finanzas";
+type PanelTab = "pedidos" | "comercios" | "catalogo" | "finanzas" | "resumen";
+const VALID_PANEL_TABS = new Set<PanelTab>([
+  "pedidos",
+  "comercios",
+  "catalogo",
+  "finanzas",
+  "resumen",
+]);
 type OrderFilter = "TODOS" | "POR_COBRAR" | "EN_PROCESO" | "ENTREGADOS";
 
 function formatDateShort(iso: string) {
@@ -259,6 +263,40 @@ export function BusinessPanelClient({
 }: BusinessPanelClientProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<PanelTab>("pedidos");
+
+  function selectTab(nextTab: PanelTab) {
+    setActiveTab(nextTab);
+    window.history.replaceState(null, "", `/business/panel?tab=${nextTab}`);
+    window.dispatchEvent(
+      new CustomEvent("suscrito:business-panel-tab", { detail: nextTab })
+    );
+  }
+
+  useEffect(() => {
+    const readFromUrl = () => {
+      const param = new URLSearchParams(window.location.search).get("tab");
+      if (param && VALID_PANEL_TABS.has(param as PanelTab)) {
+        setActiveTab(param as PanelTab);
+      } else if (!param) {
+        setActiveTab("pedidos");
+      }
+    };
+
+    const syncFromEvent = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail && VALID_PANEL_TABS.has(detail as PanelTab)) {
+        setActiveTab(detail as PanelTab);
+      }
+    };
+
+    readFromUrl();
+    window.addEventListener("suscrito:business-panel-tab", syncFromEvent);
+    window.addEventListener("popstate", readFromUrl);
+    return () => {
+      window.removeEventListener("suscrito:business-panel-tab", syncFromEvent);
+      window.removeEventListener("popstate", readFromUrl);
+    };
+  }, []);
   const [teamOpen, setTeamOpen] = useState(false);
   const [rateMode, setRateMode] = useState<B2BRateCurrency>(initialRateMode);
   const [liveUsd, setLiveUsd] = useState(tasaBcvUsd);
@@ -754,7 +792,7 @@ export function BusinessPanelClient({
     }
 
     setCreateOrderOpen(false);
-    setActiveTab("pedidos");
+    selectTab("pedidos");
     router.refresh();
   }
 
@@ -931,79 +969,6 @@ export function BusinessPanelClient({
             <RefreshCw className={`h-3.5 w-3.5 ${rateBusy ? "animate-spin" : ""}`} />
           </button>
         </div>
-      </div>
-
-      {/* KPIs principales */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Card padding="sm" className="space-y-0.5">
-          <p className="text-[11px] font-medium text-secondary">Por cobrar</p>
-          <p className="price text-base font-extrabold text-amber-600 sm:text-lg dark:text-amber-400">
-            {formatUsd(kpis.receivableUsd)}
-          </p>
-        </Card>
-
-        <Card padding="sm" className="space-y-0.5">
-          <p className="text-[11px] font-medium text-secondary">Por pagar may.</p>
-          <p className="price text-base font-extrabold text-ocean sm:text-lg dark:text-slate-100">
-            {formatUsd(kpis.payableWholesalersUsd)}
-          </p>
-        </Card>
-
-        <Card padding="sm" className="space-y-0.5">
-          <p className="text-[11px] font-medium text-secondary">Ganancia mes</p>
-          <p
-            className={`price text-base font-extrabold sm:text-lg ${
-              kpis.monthEstimatedProfitUsd >= 0
-                ? "text-emerald-600"
-                : "text-red-600"
-            }`}
-          >
-            {formatUsd(kpis.monthEstimatedProfitUsd)}
-          </p>
-        </Card>
-
-        <Card padding="sm" className="space-y-0.5">
-          <p className="text-[11px] font-medium text-secondary">Caja libre</p>
-          <p
-            className={`price text-base font-extrabold sm:text-lg ${
-              kpis.realFreeCashUsd >= 0
-                ? "text-emerald-600"
-                : "text-amber-600 dark:text-amber-400"
-            }`}
-          >
-            {formatUsd(kpis.realFreeCashUsd)}
-          </p>
-        </Card>
-      </div>
-
-      {/* Tabs principales del panel */}
-      <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 dark:border-slate-700 dark:bg-slate-800/90">
-        {(
-          [
-            { id: "pedidos", label: "Pedidos", icon: ClipboardList },
-            { id: "comercios", label: "Comercios", icon: Users },
-            { id: "catalogo", label: "Catálogo", icon: Package },
-            { id: "finanzas", label: "Finanzas", icon: TrendingUp },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex h-9 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] transition-colors sm:gap-1.5 sm:text-xs ${
-                active
-                  ? "bg-mint font-bold text-ink shadow-sm"
-                  : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{tab.label}</span>
-            </button>
-          );
-        })}
       </div>
 
       {/* TAB 1: PEDIDOS Y COBRANZA */}
@@ -1614,6 +1579,64 @@ export function BusinessPanelClient({
           tasaBcvEur={liveEur}
           rateMode={rateMode}
         />
+      )}
+
+      {/* TAB 5: RESUMEN (KPIs PRINCIPALES) */}
+      {activeTab === "resumen" && (
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-base font-bold text-ocean dark:text-slate-100">
+              Resumen financiero
+            </h2>
+            <p className="text-xs text-secondary">
+              Balance general de cuentas por cobrar, mayoristas, ganancia del mes y caja libre.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Card padding="sm" className="space-y-1">
+              <p className="text-xs font-medium text-secondary">Por cobrar</p>
+              <p className="price text-lg font-extrabold text-amber-600 sm:text-xl dark:text-amber-400">
+                {formatUsd(kpis.receivableUsd)}
+              </p>
+            </Card>
+
+            <Card padding="sm" className="space-y-1">
+              <p className="text-xs font-medium text-secondary">
+                Por pagar mayoristas
+              </p>
+              <p className="price text-lg font-extrabold text-ocean sm:text-xl dark:text-slate-100">
+                {formatUsd(kpis.payableWholesalersUsd)}
+              </p>
+            </Card>
+
+            <Card padding="sm" className="space-y-1">
+              <p className="text-xs font-medium text-secondary">Ganancia mes</p>
+              <p
+                className={`price text-lg font-extrabold sm:text-xl ${
+                  kpis.monthEstimatedProfitUsd >= 0
+                    ? "text-emerald-600"
+                    : "text-red-600"
+                }`}
+              >
+                {formatUsd(kpis.monthEstimatedProfitUsd)}
+              </p>
+            </Card>
+
+            <Card padding="sm" className="space-y-1">
+              <p className="text-xs font-medium text-secondary">Caja libre</p>
+              <p
+                className={`price text-lg font-extrabold sm:text-xl ${
+                  kpis.realFreeCashUsd >= 0
+                    ? "text-emerald-600"
+                    : "text-amber-600 dark:text-amber-400"
+                }`}
+              >
+                {formatUsd(kpis.realFreeCashUsd)}
+              </p>
+            </Card>
+          </div>
+        </div>
       )}
 
       {/* MODAL: REGISTRAR ABONO DE CLIENTE */}
