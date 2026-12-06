@@ -2,7 +2,7 @@
 
 > **Última actualización:** 2026-12-06  
 > **Versión estable:** `v1.0.0` (rama `main`, tag `v1.0.0`)  
-> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_BYtkchwvikbjxUwZTDMZoqtKrYKU` — Suscrito Hogar `v1.0.0` + Suscrito Business completo: Sesiones 1–6)  
+> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_HdU9GVr67gpm5S3v56gMUyg6dh5D` — Suscrito Hogar `v1.0.0` + Suscrito Business completo: Sesiones 1–7 + persistencia de sesión)  
 > **Supabase:** `tqtoukpnlgztcttrxcsh` (22 tablas en `public`: 9 Hogar + 13 `b2b_*`, todas con RLS activo)
 
 ---
