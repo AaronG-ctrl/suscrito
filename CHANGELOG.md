@@ -7,6 +7,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed
+- **Caída en `/business` por invocación de helper en módulo `"use client"` (`src/app/business/page.tsx`):**
+  - Extraídas `normalizeVenezuelanWhatsappDigits`, `buildB2BWhatsappUrl` y `B2BWhatsappChannel` desde `BusinessWhatsappChannels.tsx` (`"use client"`) hacia el módulo compartido `src/lib/b2bWhatsapp.ts` para permitir su uso seguro en Server Components.
 - **Pantalla de bienvenida durante la redirección de sesión en `/`:**
   - Ajustado `src/middleware.ts` para dejar pasar `/` con el header `x-suscrito-authenticated` cuando el usuario ya tiene sesión activa (evitando la redirección HTTP bloqueante que dejaba la pantalla en negro/oscuro mientras cargaba el panel).
   - Creado `GET /api/auth/home` (`src/app/api/auth/home/route.ts`) para resolver la ruta de destino del usuario autenticado (`resolvePreferredReturnPath` + `suscrito_last_route`).

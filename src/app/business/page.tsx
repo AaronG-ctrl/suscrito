@@ -6,11 +6,11 @@ import {
   type B2BLastOrderSummary,
   type InitialB2BClientData,
 } from "@/components/business/BusinessCatalogView";
+import { BusinessWhatsappHeaderButton } from "@/components/business/BusinessWhatsappChannels";
 import {
-  BusinessWhatsappHeaderButton,
   normalizeVenezuelanWhatsappDigits,
   type B2BWhatsappChannel,
-} from "@/components/business/BusinessWhatsappChannels";
+} from "@/lib/b2bWhatsapp";
 import { getB2BRatePreference, getLiveBcvRate } from "@/lib/bcv";
 import { getDefaultB2BSupplier, getUserB2BContext } from "@/lib/business";
 import { createAdminClient } from "@/lib/supabase/admin";
