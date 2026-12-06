@@ -9,7 +9,7 @@
 
 ## Qué funciona y está verificado en producción (`v1.0.0`)
 
-- **Autenticación y control de roles (`src/middleware.ts`):** acceso protegido por rol para `/cliente/*`, `/comprador/*` y `/admin/*`, más `/login`, `/registro` y `/auth/callback`.
+- **Autenticación, persistencia de sesión y control de roles (`src/middleware.ts`, `src/lib/authRedirect.ts`, `SessionKeepAlive.tsx`):** acceso protegido por rol para `/cliente/*`, `/comprador/*` y `/admin/*`, más `/login`, `/registro` y `/auth/callback`; cookies persistentes de 400 días, refresco automático al volver a la PWA móvil y redirección directa desde `/` a la última vista activa o pantalla principal sin pasar por bienvenida/login.
 - **Flujo de cliente (`/cliente/*`):** onboarding asistido con Gemini IA (`/api/ai/onboarding`), selector de dirección en mapa (`AddressMapPicker`), checkout con tasa BCV y subida/precheck de comprobantes de Pago Móvil o Binance (`/api/ai/precheck-payment`), control de suscripción y seguimiento en vivo (`LiveDeliveryMap`).
 - **Flujo de comprador/conductor (`/comprador/*`):** dashboard de rutas, check-in, pantalla de compras con validación OCR de facturas (`/api/ai/validate-receipt`), billetera y pantalla de reparto (`RouteDeliveryClient`).
 - **GPS interno 100% dentro de Suscrito (`DriverNavigationOverlay.tsx` + `/api/geo/route`):**
@@ -32,7 +32,7 @@
   - **Estado de cuenta del comercio (`/business/cuenta`):** saldo pendiente transparente desglosado por pedido y productos + historial de abonos.
   - **Panel del proveedor (`/business/panel`):** gestión de entregas, abonos parciales de comercios, alta de clientes y creación de pedidos, editor de precios/costos privados (`margen $/%`), subida de fotos, **mayoristas / cuentas por pagar**, **gastos operativos**, **rentabilidad mensual**, **despacho GPS interno con cierre por PIN** y **recordatorios WhatsApp (cobranza y reposición)**.
 
-- **Sesión 7 (en rama `feat/b2b-onboarding-and-supplier-access`):**
+- **Sesión 7 (integrada y en vivo en `main`):**
   - **Registro rápido de comercios (`/business/registro`):** alta en 4 campos (`registerB2BClientAction`) vinculada automáticamente a Insumos Fasano (heredando historial previo por teléfono si existe) + edición de datos propios en `/business/cuenta` (`BusinessClientProfileButton.tsx` -> `updateOwnB2BClientProfileAction`).
   - **Acceso de equipo proveedor (`BusinessTeamSheet.tsx`):** creación/vinculación de cuentas de **Insumos Fasano** (`upsertB2BSupplierMemberAction`, `removeB2BSupplierMemberAction`) desde el botón **Equipo** en `/business/panel`.
   - **Vistas estrictamente aisladas para Admin y redirección inteligente:** selector **`Insumos Fasano` ↔ `Negocio cliente`** solo para `admin` en `BusinessShell.tsx` (sin mezclar barras inferiores), redirección automática de miembros proveedores a `/business/panel` y de comercios a `/business` (`src/lib/authRedirect.ts`).
