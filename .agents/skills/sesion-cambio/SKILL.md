@@ -53,4 +53,4 @@ Aplica este flujo exacto en cada sesión sobre Suscrito para evitar regresiones,
    ```powershell
    git commit -m "<tipo>: <resumen del cambio>"
    ```
-4. Cuando el usuario apruebe el resultado, integra en `main` (`git checkout main && git merge --no-ff <rama>`) y despliega a Vercel si corresponde (`npx.cmd vercel --prod --yes`).
+4. Una vez que el usuario haya confirmado que está conforme con el plan o los cambios solicitados (y tras pasar `npm.cmd run check`), integra automáticamente en `main` (`git checkout main && git merge --no-ff <rama>`) y despliega a producción en Vercel (`npx.cmd vercel --prod --yes`).
