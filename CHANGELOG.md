@@ -26,6 +26,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Ampliado `createB2BOrderAction` (`src/app/business/actions.ts`) para retornar el desglose `subtotalUsd`, `ivaAmountUsd` e `includesIva` hacia la confirmación y mensaje WhatsApp post-pedido.
 
 ### Added
+- **Suscrito Business (Fotos reales de productos y vista ampliada en catálogo):**
+  - Creado [`src/components/business/ProductImageLightbox.tsx`](./src/components/business/ProductImageLightbox.tsx) para previsualizar en vista ampliada y clara la foto de cada producto al hacer clic/tap en su miniatura, mostrando presentación, categoría, descripción, precio USD/Bs. y controles rápidos de carrito.
+  - Integradas las miniaturas interactivas con indicador de lupa (`ZoomIn`) en `/business` (`BusinessCatalogView.tsx`) y en la pestaña `Catálogo` de `/business/panel` (`BusinessPanelClient.tsx`).
+  - Cargadas `55` imágenes únicas en el bucket `b2b_product_images` de Supabase Storage y poblado `image_url` en los `77` productos de `b2b_products`.
 - **Suscrito Business (Bandeja de Seguimientos WhatsApp para Insumos Fasano):**
   - Migración SQL [`supabase/migrations/20261206_add_b2b_client_followups.sql`](./supabase/migrations/20261206_add_b2b_client_followups.sql) con tabla `b2b_client_followups` y política RLS para miembros del proveedor (`is_b2b_supplier_member`).
   - Motor determinista `$0/mes` (`src/lib/b2bFollowups.ts`) con feed tipo bandeja de salida (`buildFollowupOutboxFeed`) para seguimientos de pedido y cobro/abono de facturas pendientes, más 5 variantes rotativas de mensaje humano autocompletado y editable (`buildHumanFollowupMessage`, `buildHumanInvoiceFollowupMessage`).
