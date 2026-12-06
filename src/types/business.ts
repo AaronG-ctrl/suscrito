@@ -103,6 +103,8 @@ export function isProductVisibleForBusinessType(
 export type B2BMemberRole = "owner" | "manager" | "driver";
 
 export type B2BDeliveryStatus =
+  | "POR_COTIZAR"
+  | "COTIZADO"
   | "RECIBIDO"
   | "PREPARANDO"
   | "EN_RUTA"
@@ -194,6 +196,8 @@ export interface B2BProduct {
   updated_at: string;
 }
 
+export type B2BPublicProduct = Omit<B2BProduct, "sale_price_usd">;
+
 export interface B2BProductCost {
   product_id: string;
   supplier_id: string;
@@ -245,6 +249,10 @@ export interface B2BOrder {
   delivered_at: string | null;
   route_id: string | null;
   notes: string | null;
+  quoted_at: string | null;
+  client_approved_at: string | null;
+  client_rejected_at: string | null;
+  quote_notes: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -354,12 +362,25 @@ export const B2B_DELIVERY_STATUS_META: Record<
   B2BDeliveryStatus,
   { label: string; variant: BadgeVariant }
 > = {
+  POR_COTIZAR: { label: "Por cotizar", variant: "warning" },
+  COTIZADO: { label: "Presupuesto listo", variant: "ai" },
   RECIBIDO: { label: "Recibido", variant: "neutral" },
   PREPARANDO: { label: "Preparando", variant: "info" },
   EN_RUTA: { label: "En ruta", variant: "ai" },
   ENTREGADO: { label: "Entregado", variant: "success" },
   CANCELADO: { label: "Cancelado", variant: "danger" },
 };
+
+export function isB2BOrderBillable(
+  order: Pick<B2BOrder, "delivery_status" | "payment_status">
+): boolean {
+  return (
+    order.delivery_status !== "POR_COTIZAR" &&
+    order.delivery_status !== "COTIZADO" &&
+    order.delivery_status !== "CANCELADO" &&
+    order.payment_status !== "ANULADO"
+  );
+}
 
 export const B2B_PAYMENT_STATUS_META: Record<
   B2BPaymentStatus,

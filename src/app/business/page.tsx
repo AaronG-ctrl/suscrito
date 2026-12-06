@@ -8,14 +8,12 @@ import {
 } from "@/components/business/BusinessCatalogView";
 import { BusinessWhatsappHeaderButton } from "@/components/business/BusinessWhatsappChannels";
 import {
-  normalizeVenezuelanWhatsappDigits,
-  type B2BWhatsappChannel,
-} from "@/lib/b2bWhatsapp";
-import { getB2BRatePreference, getLiveBcvRate } from "@/lib/bcv";
-import { getDefaultB2BSupplier, getUserB2BContext } from "@/lib/business";
-import { createAdminClient } from "@/lib/supabase/admin";
+  getDefaultB2BSupplier,
+  getSupplierWhatsappChannels,
+  getUserB2BContext,
+} from "@/lib/business";
 import { createClient } from "@/lib/supabase/server";
-import type { B2BOrder, B2BOrderItem, B2BProduct } from "@/types/business";
+import type { B2BOrder, B2BOrderItem, B2BPublicProduct } from "@/types/business";
 
 export const dynamic = "force-dynamic";
 
@@ -26,11 +24,7 @@ export default async function BusinessHomePage({
 }) {
   const { repeat } = await searchParams;
   const supplier = await getDefaultB2BSupplier();
-  const [context, bcv, defaultRateCurrency] = await Promise.all([
-    getUserB2BContext(supplier?.id ?? null),
-    getLiveBcvRate(),
-    getB2BRatePreference(),
-  ]);
+  const context = await getUserB2BContext(supplier?.id ?? null);
 
   if (context.isSupplierMember && !context.isAdmin) {
     redirect("/business/panel");
@@ -38,35 +32,47 @@ export default async function BusinessHomePage({
 
   const supabase = await createClient();
 
-  let products: B2BProduct[] = [];
+  let products: B2BPublicProduct[] = [];
   let lastOrder: B2BLastOrderSummary | null = null;
   let autoRepeatOrder: B2BAutoRepeatOrder | null = null;
+  let pendingQuotesCount = 0;
 
   if (supplier) {
     const { data: productRows } = await supabase
       .from("b2b_products")
-      .select("*")
+      .select(
+        "id, supplier_id, sku, name, category, presentation, description, image_url, sort_order, in_stock, active, hidden_for_types, created_at, updated_at"
+      )
       .eq("supplier_id", supplier.id)
       .eq("active", true)
       .order("sort_order", { ascending: true })
       .order("name", { ascending: true });
 
-    products = (productRows ?? []) as B2BProduct[];
+    products = (productRows ?? []) as B2BPublicProduct[];
 
     if (context.clientProfile) {
-      const { data: latestOrder } = await supabase
-        .from("b2b_orders")
-        .select("id, order_number, created_at, includes_iva, payment_modality")
-        .eq("client_id", context.clientProfile.id)
-        .neq("delivery_status", "CANCELADO")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle<
-          Pick<
-            B2BOrder,
-            "id" | "order_number" | "created_at" | "includes_iva" | "payment_modality"
-          >
-        >();
+      const [{ data: latestOrder }, { count: quotedCount }] = await Promise.all([
+        supabase
+          .from("b2b_orders")
+          .select("id, order_number, created_at, includes_iva, payment_modality")
+          .eq("client_id", context.clientProfile.id)
+          .neq("delivery_status", "CANCELADO")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle<
+            Pick<
+              B2BOrder,
+              "id" | "order_number" | "created_at" | "includes_iva" | "payment_modality"
+            >
+          >(),
+        supabase
+          .from("b2b_orders")
+          .select("id", { count: "exact", head: true })
+          .eq("client_id", context.clientProfile.id)
+          .eq("delivery_status", "COTIZADO"),
+      ]);
+
+      pendingQuotesCount = quotedCount ?? 0;
 
       if (latestOrder) {
         const { data: latestItems } = await supabase
@@ -162,51 +168,7 @@ export default async function BusinessHomePage({
       }
     : null;
 
-  const rawPhones = [supplier?.whatsapp_primary, supplier?.whatsapp_secondary].filter(
-    (p): p is string => Boolean(p && p.trim())
-  );
-
-  const ownerNameByDigits = new Map<string, string>();
-  if (supplier && rawPhones.length > 0) {
-    const admin = createAdminClient();
-    const { data: ownerMembers } = await admin
-      .from("b2b_supplier_members")
-      .select("user_id")
-      .eq("supplier_id", supplier.id)
-      .eq("member_role", "owner");
-
-    const ownerUserIds = (ownerMembers ?? []).map(
-      (m: { user_id: string }) => m.user_id
-    );
-    if (ownerUserIds.length > 0) {
-      const { data: ownerProfiles } = await admin
-        .from("users")
-        .select("full_name, phone")
-        .in("id", ownerUserIds);
-
-      for (const p of (ownerProfiles ?? []) as Array<{
-        full_name: string | null;
-        phone: string | null;
-      }>) {
-        if (!p.phone || !p.full_name) continue;
-        const norm = normalizeVenezuelanWhatsappDigits(p.phone);
-        if (norm) ownerNameByDigits.set(norm, p.full_name.trim());
-      }
-    }
-  }
-
-  const seenDigits = new Set<string>();
-  const whatsappChannels: B2BWhatsappChannel[] = [];
-  for (const phone of rawPhones) {
-    const norm = normalizeVenezuelanWhatsappDigits(phone);
-    if (!norm || seenDigits.has(norm)) continue;
-    seenDigits.add(norm);
-    const matchedName = ownerNameByDigits.get(norm);
-    whatsappChannels.push({
-      label: matchedName || `WhatsApp ${whatsappChannels.length + 1}`,
-      phone: phone.trim(),
-    });
-  }
+  const whatsappChannels = await getSupplierWhatsappChannels(supplier);
 
   return (
     <div className="space-y-3.5">
@@ -241,14 +203,12 @@ export default async function BusinessHomePage({
       <BusinessCatalogView
         supplierId={supplier?.id ?? ""}
         products={products}
-        tasaBcv={bcv.tasaBcv}
-        tasaBcvEur={bcv.tasaBcvEur}
-        defaultRateCurrency={defaultRateCurrency}
         ivaPct={Number(supplier?.default_iva_pct ?? 16)}
         whatsappChannels={whatsappChannels}
         supplierName={supplier?.name ?? "Insumos Fasano"}
         isAuthenticated={Boolean(context.current)}
         clientBusinessType={context.clientProfile?.business_type ?? "general"}
+        pendingQuotesCount={pendingQuotesCount}
         initialClientData={initialClientData}
         lastOrder={lastOrder}
         autoRepeatOrder={autoRepeatOrder}

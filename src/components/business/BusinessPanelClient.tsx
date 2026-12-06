@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Camera,
   Check,
+  ClipboardEdit,
   Copy,
   DollarSign,
   Edit3,
@@ -40,6 +41,7 @@ import {
   type B2BPinTarget,
 } from "@/components/business/BusinessGpsDispatch";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
+import { BusinessQuoteEditorSheet } from "@/components/business/BusinessQuoteEditorSheet";
 import {
   BusinessRemindersSheet,
   type ReminderSheetTab,
@@ -56,6 +58,7 @@ import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { buildB2BQuoteWhatsappText } from "@/lib/b2bWhatsapp";
 import type { B2BRateCurrency } from "@/lib/bcv";
 import { parseGpsFromAddress, stripGpsFromAddress } from "@/lib/geo";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
@@ -65,6 +68,7 @@ import {
   B2B_PAYMENT_METHOD_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
+  isB2BOrderBillable,
   normalizeB2BBusinessType,
   type B2BBusinessType,
   type B2BClient,
@@ -147,7 +151,21 @@ const VALID_PANEL_TABS = new Set<PanelTab>([
   "finanzas",
   "resumen",
 ]);
-type OrderFilter = "TODOS" | "POR_COBRAR" | "EN_PROCESO" | "ENTREGADOS";
+type OrderFilter =
+  | "TODOS"
+  | "POR_COTIZAR"
+  | "COTIZADOS"
+  | "POR_COBRAR"
+  | "EN_PROCESO"
+  | "ENTREGADOS";
+
+const STANDARD_DELIVERY_STATUSES: B2BDeliveryStatus[] = [
+  "RECIBIDO",
+  "PREPARANDO",
+  "EN_RUTA",
+  "ENTREGADO",
+  "CANCELADO",
+];
 
 function formatDateShort(iso: string) {
   return new Intl.DateTimeFormat("es-VE", {
@@ -319,6 +337,7 @@ export function BusinessPanelClient({
 
   const [orderFilter, setOrderFilter] = useState<OrderFilter>("TODOS");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [quoteOrder, setQuoteOrder] = useState<PanelOrderRow | null>(null);
 
   // Payment modal state
   const [paymentOrder, setPaymentOrder] = useState<PanelOrderRow | null>(null);
@@ -465,9 +484,7 @@ export function BusinessPanelClient({
   }
 
   const remindersAlertCount = useMemo(() => {
-    const active = orders.filter(
-      (o) => o.delivery_status !== "CANCELADO" && o.payment_status !== "ANULADO"
-    );
+    const active = orders.filter((o) => isB2BOrderBillable(o));
     const debtClients = new Set<string>();
     const latestByClient = new Map<string, string>();
 
@@ -568,7 +585,7 @@ export function BusinessPanelClient({
   const clientBalances = useMemo(() => {
     const map = new Map<string, number>();
     for (const o of orders) {
-      if (o.delivery_status === "CANCELADO" || o.payment_status === "ANULADO") {
+      if (!isB2BOrderBillable(o)) {
         continue;
       }
       const bal = Math.max(0, roundMoney(Number(o.total_usd) - Number(o.paid_usd)));
@@ -577,14 +594,26 @@ export function BusinessPanelClient({
     return map;
   }, [orders]);
 
+  const quoteCounts = useMemo(() => {
+    let toQuote = 0;
+    let quoted = 0;
+    for (const o of orders) {
+      if (o.delivery_status === "POR_COTIZAR") toQuote++;
+      else if (o.delivery_status === "COTIZADO") quoted++;
+    }
+    return { toQuote, quoted };
+  }, [orders]);
+
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
+      if (orderFilter === "POR_COTIZAR") {
+        return o.delivery_status === "POR_COTIZAR";
+      }
+      if (orderFilter === "COTIZADOS") {
+        return o.delivery_status === "COTIZADO";
+      }
       if (orderFilter === "POR_COBRAR") {
-        return (
-          o.delivery_status !== "CANCELADO" &&
-          o.payment_status !== "ANULADO" &&
-          o.payment_status !== "PAGADO"
-        );
+        return isB2BOrderBillable(o) && o.payment_status !== "PAGADO";
       }
       if (orderFilter === "EN_PROCESO") {
         return (
@@ -1022,6 +1051,20 @@ export function BusinessPanelClient({
               {(
                 [
                   { id: "TODOS", label: "Todos" },
+                  {
+                    id: "POR_COTIZAR",
+                    label:
+                      quoteCounts.toQuote > 0
+                        ? `Por cotizar (${quoteCounts.toQuote})`
+                        : "Por cotizar",
+                  },
+                  {
+                    id: "COTIZADOS",
+                    label:
+                      quoteCounts.quoted > 0
+                        ? `Cotizados (${quoteCounts.quoted})`
+                        : "Cotizados",
+                  },
                   { id: "POR_COBRAR", label: "Por cobrar" },
                   { id: "EN_PROCESO", label: "En proceso" },
                   { id: "ENTREGADOS", label: "Entregados" },
@@ -1084,17 +1127,59 @@ export function BusinessPanelClient({
               {filteredOrders.map((order) => {
                 const delMeta = B2B_DELIVERY_STATUS_META[order.delivery_status];
                 const payMeta = B2B_PAYMENT_STATUS_META[order.payment_status];
+                const isToQuote = order.delivery_status === "POR_COTIZAR";
+                const isQuoted = order.delivery_status === "COTIZADO";
+                const isQuoteStage = isToQuote || isQuoted;
                 const balanceUsd = Math.max(
                   0,
                   roundMoney(Number(order.total_usd) - Number(order.paid_usd))
                 );
-                const clientWa = buildClientWhatsappUrl(
-                  order.client?.phone,
-                  `Hola ${order.client?.business_name ?? ""}, te escribimos de ${supplier.name} sobre tu Pedido #${order.order_number}. Total: ${formatUsd(order.total_usd)} · Abonado: ${formatUsd(order.paid_usd)} · Saldo pendiente: ${formatUsd(balanceUsd)}.`
-                );
+                const clientWa = isQuoted
+                  ? buildClientWhatsappUrl(
+                      order.client?.phone,
+                      buildB2BQuoteWhatsappText({
+                        supplierName: supplier.name,
+                        businessName: order.client?.business_name ?? "Comercio",
+                        orderNumber: order.order_number,
+                        items: order.items.map((item) => ({
+                          productName: item.product_name,
+                          presentation: item.presentation,
+                          qty: item.qty,
+                          unitPriceUsd: Number(item.unit_price_usd || 0),
+                          lineTotalUsd: Number(item.line_total_usd || 0),
+                        })),
+                        includesIva: order.includes_iva,
+                        ivaPct: Number(order.iva_pct ?? supplier.default_iva_pct ?? 16),
+                        subtotalUsd: Number(order.subtotal_usd || 0),
+                        ivaAmountUsd: Number(order.iva_amount_usd || 0),
+                        totalUsd: Number(order.total_usd || 0),
+                        exchangeRateBs: order.exchange_rate_bs,
+                        quoteNotes: order.quote_notes,
+                        accountUrl: `${appOrigin}/business/cuenta`,
+                      })
+                    )
+                  : isToQuote
+                  ? buildClientWhatsappUrl(
+                      order.client?.phone,
+                      `Hola ${order.client?.business_name ?? ""}, recibimos tu solicitud de presupuesto #${order.order_number} en ${supplier.name}. En breve te confirmamos los precios.`
+                    )
+                  : buildClientWhatsappUrl(
+                      order.client?.phone,
+                      `Hola ${order.client?.business_name ?? ""}, te escribimos de ${supplier.name} sobre tu Pedido #${order.order_number}. Total: ${formatUsd(order.total_usd)} · Abonado: ${formatUsd(order.paid_usd)} · Saldo pendiente: ${formatUsd(balanceUsd)}.`
+                    );
 
                 return (
-                  <Card key={order.id} padding="md" className="space-y-3">
+                  <Card
+                    key={order.id}
+                    padding="md"
+                    className={`space-y-3 ${
+                      isToQuote
+                        ? "border-amber-300/80 dark:border-amber-700/70"
+                        : isQuoted
+                        ? "border-mint/60 dark:border-mint/50"
+                        : ""
+                    }`}
+                  >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -1111,7 +1196,7 @@ export function BusinessPanelClient({
                             ? `Factura +${Number(order.iva_pct).toFixed(0)}% IVA`
                             : "Nota de entrega"}{" "}
                           · {B2B_PAYMENT_MODALITY_LABELS[order.payment_modality]}
-                          {order.exchange_rate_bs
+                          {!isToQuote && order.exchange_rate_bs
                             ? ` · Tasa Bs. ${Number(order.exchange_rate_bs).toFixed(2)}`
                             : ""}
                         </p>
@@ -1119,7 +1204,9 @@ export function BusinessPanelClient({
 
                       <div className="flex flex-wrap gap-1.5">
                         <Badge variant={delMeta.variant}>{delMeta.label}</Badge>
-                        <Badge variant={payMeta.variant}>{payMeta.label}</Badge>
+                        {!isQuoteStage && (
+                          <Badge variant={payMeta.variant}>{payMeta.label}</Badge>
+                        )}
                       </div>
                     </div>
 
@@ -1136,12 +1223,18 @@ export function BusinessPanelClient({
                                 ({item.presentation})
                               </span>
                             </span>
-                            <span className="price font-semibold text-ocean dark:text-slate-100">
-                              {formatUsd(item.line_total_usd)}
-                            </span>
+                            {isToQuote ? (
+                              <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                Por cotizar
+                              </span>
+                            ) : (
+                              <span className="price font-semibold text-ocean dark:text-slate-100">
+                                {formatUsd(item.line_total_usd)}
+                              </span>
+                            )}
                           </li>
                         ))}
-                        {order.includes_iva && (
+                        {!isToQuote && order.includes_iva && (
                           <li className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-1.5 text-[11px] text-secondary dark:border-slate-800">
                             <span>
                               Base {formatUsd(order.subtotal_usd)} + IVA (
@@ -1156,59 +1249,102 @@ export function BusinessPanelClient({
                       </ul>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex flex-wrap gap-3 text-secondary">
-                        <span>
-                          Total:{" "}
+                    {isToQuote ? (
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                        Pendiente por confirmar precios · El cliente aún no ve precios ni puede aprobarlo.
+                      </p>
+                    ) : isQuoted ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-secondary">
+                          Total presupuesto:{" "}
                           <strong className="price text-ocean dark:text-slate-100">
                             {formatUsd(order.total_usd)}
                           </strong>
                         </span>
-                        <span>
-                          Abonado:{" "}
-                          <strong className="price text-emerald-600">
-                            {formatUsd(order.paid_usd)}
-                          </strong>
-                        </span>
-                        <span>
-                          Saldo:{" "}
-                          <strong
-                            className={`price ${
-                              balanceUsd > 0
-                                ? "text-amber-600 dark:text-amber-400"
-                                : "text-emerald-600"
-                            }`}
-                          >
-                            {formatUsd(balanceUsd)}
-                          </strong>
+                        <span className="text-[11px] font-semibold text-ocean dark:text-mint">
+                          Esperando aprobación del comercio
                         </span>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap gap-3 text-secondary">
+                          <span>
+                            Total:{" "}
+                            <strong className="price text-ocean dark:text-slate-100">
+                              {formatUsd(order.total_usd)}
+                            </strong>
+                          </span>
+                          <span>
+                            Abonado:{" "}
+                            <strong className="price text-emerald-600">
+                              {formatUsd(order.paid_usd)}
+                            </strong>
+                          </span>
+                          <span>
+                            Saldo:{" "}
+                            <strong
+                              className={`price ${
+                                balanceUsd > 0
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : "text-emerald-600"
+                              }`}
+                            >
+                              {formatUsd(balanceUsd)}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
-                      <select
-                        aria-label={`Estado entrega pedido ${order.order_number}`}
-                        value={order.delivery_status}
-                        disabled={updatingOrderId === order.id}
-                        onChange={(e) =>
-                          handleOrderStatusChange(
-                            order.id,
-                            e.target.value as B2BDeliveryStatus
-                          )
-                        }
-                        className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                      >
-                        {(
-                          Object.keys(B2B_DELIVERY_STATUS_META) as B2BDeliveryStatus[]
-                        ).map((st) => (
-                          <option key={st} value={st}>
-                            Entrega: {B2B_DELIVERY_STATUS_META[st].label}
-                          </option>
-                        ))}
-                      </select>
+                      {isQuoteStage ? (
+                        <button
+                          type="button"
+                          disabled={updatingOrderId === order.id}
+                          onClick={() =>
+                            handleOrderStatusChange(order.id, "CANCELADO")
+                          }
+                          className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-red-950/30"
+                        >
+                          Cancelar
+                        </button>
+                      ) : (
+                        <select
+                          aria-label={`Estado entrega pedido ${order.order_number}`}
+                          value={order.delivery_status}
+                          disabled={updatingOrderId === order.id}
+                          onChange={(e) =>
+                            handleOrderStatusChange(
+                              order.id,
+                              e.target.value as B2BDeliveryStatus
+                            )
+                          }
+                          className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        >
+                          {STANDARD_DELIVERY_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              Entrega: {B2B_DELIVERY_STATUS_META[st].label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {order.delivery_status !== "CANCELADO" &&
+                        {isQuoteStage && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => setQuoteOrder(order)}
+                          >
+                            <ClipboardEdit className="h-3.5 w-3.5" />
+                            {isToQuote
+                              ? "Cotizar y enviar presupuesto"
+                              : "Editar presupuesto"}
+                          </Button>
+                        )}
+
+                        {!isQuoteStage &&
+                          order.delivery_status !== "CANCELADO" &&
                           order.delivery_status !== "ENTREGADO" && (
                             <button
                               type="button"
@@ -1229,11 +1365,12 @@ export function BusinessPanelClient({
                             className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
                           >
                             <MessageCircle className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-                            WhatsApp
+                            {isQuoted ? "Avisar por WhatsApp" : "WhatsApp"}
                           </a>
                         )}
 
-                        {order.delivery_status !== "CANCELADO" &&
+                        {!isQuoteStage &&
+                          order.delivery_status !== "CANCELADO" &&
                           order.payment_status !== "PAGADO" && (
                             <Button
                               variant="primary"
@@ -2386,6 +2523,19 @@ export function BusinessPanelClient({
           members={teamMembers}
         />
       )}
+
+      <BusinessQuoteEditorSheet
+        order={quoteOrder}
+        supplierId={supplier.id}
+        supplierName={supplier.name}
+        products={products}
+        ivaPct={Number(supplier.default_iva_pct ?? 16)}
+        tasaBcvUsd={liveUsd}
+        tasaBcvEur={liveEur}
+        defaultRateCurrency={rateMode}
+        onClose={() => setQuoteOrder(null)}
+        onSaved={() => router.refresh()}
+      />
 
       <ProductImageLightbox
         product={previewProduct}

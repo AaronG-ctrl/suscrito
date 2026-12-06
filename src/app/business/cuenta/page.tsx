@@ -11,20 +11,23 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { BusinessClientProfileButton } from "@/components/business/BusinessClientProfileButton";
+import { BusinessQuoteDecisionActions } from "@/components/business/BusinessQuoteDecisionActions";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import {
   calculateB2BOrderBalanceUsd,
   getDefaultB2BSupplier,
+  getSupplierWhatsappChannels,
   getUserB2BContext,
 } from "@/lib/business";
-import { formatUsd, roundMoney } from "@/lib/pricing";
+import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
 import {
   B2B_DELIVERY_STATUS_META,
   B2B_PAYMENT_METHOD_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
+  isB2BOrderBillable,
   normalizeB2BBusinessType,
   type B2BClientPayment,
   type B2BOrder,
@@ -43,7 +46,10 @@ function formatShortDate(iso: string) {
 
 export default async function BusinessAccountPage() {
   const supplier = await getDefaultB2BSupplier();
-  const context = await getUserB2BContext(supplier?.id ?? null);
+  const [context, whatsappChannels] = await Promise.all([
+    getUserB2BContext(supplier?.id ?? null),
+    getSupplierWhatsappChannels(supplier),
+  ]);
 
   if (context.isSupplierMember && !context.isAdmin) {
     redirect("/business/panel");
@@ -123,9 +129,10 @@ export default async function BusinessAccountPage() {
     }
   }
 
-  const activeOrders = orders.filter(
-    (o) => o.delivery_status !== "CANCELADO" && o.payment_status !== "ANULADO"
-  );
+  const activeOrders = orders.filter((o) => isB2BOrderBillable(o));
+  const pendingQuotesCount = orders.filter(
+    (o) => o.delivery_status === "COTIZADO"
+  ).length;
   const totalInvoicedUsd = roundMoney(
     activeOrders.reduce((acc, o) => acc + Number(o.total_usd || 0), 0)
   );
@@ -212,6 +219,23 @@ export default async function BusinessAccountPage() {
         </Card>
       ) : (
         <>
+          {pendingQuotesCount > 0 && (
+            <Card
+              padding="sm"
+              className="border-mint/60 bg-mint/15 dark:border-mint/50 dark:bg-mint/15"
+            >
+              <p className="text-xs font-extrabold text-ocean dark:text-slate-100">
+                Tienes {pendingQuotesCount}{" "}
+                {pendingQuotesCount === 1
+                  ? "presupuesto listo para revisar y aprobar"
+                  : "presupuestos listos para revisar y aprobar"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-secondary">
+                Revisa los precios confirmados abajo y decide si aprobar o rechazar cada presupuesto.
+              </p>
+            </Card>
+          )}
+
           <div className="grid grid-cols-3 gap-2.5">
             <Card padding="sm" className="space-y-1">
               <p className="text-[11px] font-medium text-secondary">Saldo pendiente</p>
@@ -246,14 +270,33 @@ export default async function BusinessAccountPage() {
               orders.map((order) => {
                 const deliveryMeta = B2B_DELIVERY_STATUS_META[order.delivery_status];
                 const paymentMeta = B2B_PAYMENT_STATUS_META[order.payment_status];
+                const isToQuote = order.delivery_status === "POR_COTIZAR";
+                const isQuoted = order.delivery_status === "COTIZADO";
+                const isQuoteStage = isToQuote || isQuoted;
+                const isRejected =
+                  order.delivery_status === "CANCELADO" &&
+                  Boolean(order.client_rejected_at);
                 const balanceUsd = calculateB2BOrderBalanceUsd(
                   order.total_usd,
                   order.paid_usd
                 );
                 const items = itemsByOrder.get(order.id) ?? [];
+                const orderRateBs = Number(order.exchange_rate_bs || 0);
+                const orderTotalBs =
+                  orderRateBs > 0
+                    ? usdToBs(Number(order.total_usd || 0), orderRateBs)
+                    : null;
 
                 return (
-                  <Card key={order.id} padding="md" className="space-y-3">
+                  <Card
+                    key={order.id}
+                    padding="md"
+                    className={`space-y-3 ${
+                      isQuoted
+                        ? "border-mint/60 ring-1 ring-mint/30 dark:border-mint/50"
+                        : ""
+                    }`}
+                  >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2">
@@ -276,9 +319,11 @@ export default async function BusinessAccountPage() {
                         <Badge variant={deliveryMeta.variant}>
                           {deliveryMeta.label}
                         </Badge>
-                        <Badge variant={paymentMeta.variant}>
-                          {paymentMeta.label}
-                        </Badge>
+                        {!isQuoteStage && !isRejected && (
+                          <Badge variant={paymentMeta.variant}>
+                            {paymentMeta.label}
+                          </Badge>
+                        )}
                       </div>
                     </div>
 
@@ -288,66 +333,156 @@ export default async function BusinessAccountPage() {
                           <Package className="h-3.5 w-3.5" />
                           Detalle de productos
                         </p>
-                        <ul className="space-y-1 text-xs">
+                        <ul className="space-y-1.5 text-xs">
                           {items.map((item) => (
                             <li
                               key={item.id}
-                              className="flex items-center justify-between gap-2"
+                              className="flex items-start justify-between gap-2"
                             >
-                              <span className="text-ocean dark:text-slate-200">
-                                {item.qty} × {item.product_name}{" "}
-                                <span className="text-secondary">
-                                  ({item.presentation})
+                              <div className="min-w-0">
+                                <span className="text-ocean dark:text-slate-200">
+                                  {item.qty} × {item.product_name}{" "}
+                                  <span className="text-secondary">
+                                    ({item.presentation})
+                                  </span>
                                 </span>
-                              </span>
-                              <span className="price shrink-0 font-semibold text-ocean dark:text-slate-100">
-                                {formatUsd(item.line_total_usd)}
-                              </span>
+                                {isQuoted && (
+                                  <span className="block text-[11px] text-secondary">
+                                    {formatUsd(item.unit_price_usd)} c/u
+                                  </span>
+                                )}
+                              </div>
+
+                              {isToQuote ? (
+                                <span className="shrink-0 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                                  Por cotizar
+                                </span>
+                              ) : (
+                                <span className="price shrink-0 font-semibold text-ocean dark:text-slate-100">
+                                  {formatUsd(item.line_total_usd)}
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>
+
+                        {isQuoted && (
+                          <div className="mt-2.5 space-y-1 border-t border-slate-200/80 pt-2 text-xs dark:border-slate-800">
+                            {order.includes_iva && (
+                              <>
+                                <div className="flex justify-between text-secondary">
+                                  <span>Base imponible</span>
+                                  <span className="price font-semibold text-ocean dark:text-slate-100">
+                                    {formatUsd(order.subtotal_usd)}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between text-secondary">
+                                  <span>IVA ({Number(order.iva_pct).toFixed(0)}%)</span>
+                                  <span className="price font-semibold text-ocean dark:text-slate-100">
+                                    +{formatUsd(order.iva_amount_usd)}
+                                  </span>
+                                </div>
+                              </>
+                            )}
+                            <div className="flex items-baseline justify-between pt-0.5">
+                              <span className="font-bold text-ocean dark:text-slate-100">
+                                Total presupuesto
+                              </span>
+                              <div className="text-right">
+                                <span className="price text-sm font-extrabold text-ocean dark:text-slate-50">
+                                  {formatUsd(order.total_usd)}
+                                </span>
+                                {orderTotalBs !== null && (
+                                  <span className="price block text-[11px] text-secondary">
+                                    {formatBs(orderTotalBs)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-xs dark:border-slate-800">
-                      <div className="flex flex-wrap gap-3 text-secondary">
-                        <span>
-                          Total:{" "}
-                          <strong className="price text-ocean dark:text-slate-100">
-                            {formatUsd(order.total_usd)}
-                          </strong>
-                        </span>
-                        <span>
-                          Abonado:{" "}
-                          <strong className="price text-emerald-600">
-                            {formatUsd(order.paid_usd)}
-                          </strong>
-                        </span>
+                    {isQuoted && order.quote_notes && (
+                      <p className="rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs text-secondary dark:border-slate-800 dark:bg-slate-900">
+                        <strong className="text-ocean dark:text-slate-100">
+                          Nota de {supplier?.name ?? "Insumos Fasano"}:
+                        </strong>{" "}
+                        {order.quote_notes}
+                      </p>
+                    )}
+
+                    {isToQuote ? (
+                      <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
+                        {supplier?.name ?? "Insumos Fasano"} está revisando tu solicitud para confirmar los precios.
                       </div>
-                      <div className="flex items-center gap-3">
+                    ) : isQuoted ? (
+                      <BusinessQuoteDecisionActions
+                        orderId={order.id}
+                        orderNumber={order.order_number}
+                        totalUsd={Number(order.total_usd || 0)}
+                        totalBs={orderTotalBs}
+                        supplierName={supplier?.name ?? "Insumos Fasano"}
+                        businessName={client.business_name}
+                        whatsappChannels={whatsappChannels}
+                      />
+                    ) : isRejected ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-xs dark:border-slate-800">
+                        <span className="font-medium text-secondary">
+                          Presupuesto rechazado
+                        </span>
                         {items.length > 0 && (
                           <Link
                             href={`/business?repeat=${order.id}`}
                             className="inline-flex h-8 items-center gap-1 rounded-lg border border-mint/40 bg-mint/15 px-2.5 text-[11px] font-bold text-ocean transition-colors hover:bg-mint/25 dark:text-mint"
                           >
                             <RotateCcw className="h-3 w-3" />
-                            Repetir pedido
+                            Volver a cotizar
                           </Link>
                         )}
-                        <div className="text-right">
-                          <span className="text-secondary">Por pagar: </span>
-                          <strong
-                            className={`price text-sm ${
-                              balanceUsd > 0
-                                ? "text-amber-600 dark:text-amber-400"
-                                : "text-emerald-600"
-                            }`}
-                          >
-                            {formatUsd(balanceUsd)}
-                          </strong>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-xs dark:border-slate-800">
+                        <div className="flex flex-wrap gap-3 text-secondary">
+                          <span>
+                            Total:{" "}
+                            <strong className="price text-ocean dark:text-slate-100">
+                              {formatUsd(order.total_usd)}
+                            </strong>
+                          </span>
+                          <span>
+                            Abonado:{" "}
+                            <strong className="price text-emerald-600">
+                              {formatUsd(order.paid_usd)}
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          {items.length > 0 && (
+                            <Link
+                              href={`/business?repeat=${order.id}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-mint/40 bg-mint/15 px-2.5 text-[11px] font-bold text-ocean transition-colors hover:bg-mint/25 dark:text-mint"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Repetir pedido
+                            </Link>
+                          )}
+                          <div className="text-right">
+                            <span className="text-secondary">Por pagar: </span>
+                            <strong
+                              className={`price text-sm ${
+                                balanceUsd > 0
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : "text-emerald-600"
+                              }`}
+                            >
+                              {formatUsd(balanceUsd)}
+                            </strong>
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    )}
                   </Card>
                 );
               })

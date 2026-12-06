@@ -16,8 +16,9 @@ import {
 } from "@/lib/business";
 import { roundMoney } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type {
-  B2BClient,
+import {
+  isB2BOrderBillable,
+  type B2BClient,
   B2BClientFollowup,
   B2BClientPayment,
   B2BExpense,
@@ -245,9 +246,7 @@ export default async function BusinessPanelPage() {
     cost_price_usd: costByProductId.get(p.id) ?? 0,
   }));
 
-  const activeOrders = rawOrders.filter(
-    (o) => o.delivery_status !== "CANCELADO" && o.payment_status !== "ANULADO"
-  );
+  const activeOrders = rawOrders.filter((o) => isB2BOrderBillable(o));
   const monthOrders = activeOrders.filter((o) => o.created_at >= monthStartIso);
 
   const receivableUsd = roundMoney(

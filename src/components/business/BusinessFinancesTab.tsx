@@ -28,6 +28,7 @@ import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_EXPENSE_CATEGORY_LABELS,
   B2B_PAYMENT_METHOD_LABELS,
+  isB2BOrderBillable,
   type B2BExpense,
   type B2BExpenseCategory,
   type B2BPaymentMethod,
@@ -185,9 +186,7 @@ export function BusinessFinancesTab({
   }, [orders, purchases, expenses]);
 
   const monthlyStats = useMemo(() => {
-    const activeOrders = orders.filter(
-      (o) => o.delivery_status !== "CANCELADO" && o.payment_status !== "ANULADO"
-    );
+    const activeOrders = orders.filter((o) => isB2BOrderBillable(o));
     const monthOrders = activeOrders.filter(
       (o) => getMonthKeyCaracas(o.created_at) === selectedMonth
     );

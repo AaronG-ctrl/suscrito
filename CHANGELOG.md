@@ -6,6 +6,18 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Added
+- **Suscrito Business (Flujo de Presupuesto B2B: Precios Ocultos → Cotización → Aprobación del Cliente):**
+  - Migración SQL [`supabase/migrations/20261206_add_b2b_quote_workflow.sql`](./supabase/migrations/20261206_add_b2b_quote_workflow.sql) aplicada en Supabase: estados `POR_COTIZAR` y `COTIZADO` en `b2b_orders_delivery_status_check` más columnas `quoted_at`, `client_approved_at`, `client_rejected_at` y `quote_notes`.
+  - Creado [`src/components/business/BusinessQuoteEditorSheet.tsx`](./src/components/business/BusinessQuoteEditorSheet.tsx) y `confirmB2BOrderQuoteAction` (`src/app/business/panel/actions.ts`) para que Insumos Fasano cotice solicitudes en `/business/panel` con precios prellenados del catálogo, ajuste por ítem, costo/margen privado, actualización opcional del catálogo y aviso directo por WhatsApp.
+  - Creado [`src/components/business/BusinessQuoteDecisionActions.tsx`](./src/components/business/BusinessQuoteDecisionActions.tsx) y `respondToB2BQuoteAction` (`src/app/business/actions.ts`) para que el comercio revise el presupuesto en `/business/cuenta` y decida **Aprobar presupuesto** (pasa a `RECIBIDO` con PIN de entrega) o **Rechazar** (pasa a `CANCELADO`), con aviso 1-toque por WhatsApp.
+  - Agregados `B2BPublicProduct`, `isB2BOrderBillable` (`src/types/business.ts`), `getSupplierWhatsappChannels` (`src/lib/business.ts`) y `buildB2BQuoteWhatsappText` (`src/lib/b2bWhatsapp.ts`).
+
+### Changed
+- **Catálogo B2B con precios ocultos para clientes (`src/app/business/page.tsx`, `src/components/business/BusinessCatalogView.tsx`, `src/app/business/actions.ts`):**
+  - Excluido `sale_price_usd` de la consulta del catálogo cliente y ocultados todos los montos en tarjetas, vista ampliada (`ProductImageLightbox`), barra flotante, checkout y mensajes WhatsApp; los pedidos enviados desde `/business` ahora nacen como solicitudes en estado `POR_COTIZAR`.
+  - Actualizados saldos, KPIs, filtros y seguimientos en `/business/cuenta`, `/business/panel`, `BusinessFinancesTab.tsx` y `b2bFollowups.ts` para excluir `POR_COTIZAR` y `COTIZADO` mediante `isB2BOrderBillable`.
+
 ### Fixed
 - **Desplazamiento horizontal en PC para las categorías del catálogo Business (`src/components/business/BusinessCatalogView.tsx`):**
   - Agregados botones de desplazamiento lateral (`ChevronLeft` / `ChevronRight`, visibles solo en pantallas `md:` cuando existe desbordamiento) y soporte de rueda del mouse vertical (`wheel`) para recorrer las categorías horizontalmente en la versión web de escritorio, manteniendo intacto el comportamiento táctil en móvil.

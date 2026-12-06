@@ -6,17 +6,15 @@ import {
   getLiveBcvRate,
   type B2BRateCurrency,
 } from "@/lib/bcv";
-import {
-  calculateB2BOrderTotals,
-  getDefaultB2BSupplier,
-} from "@/lib/business";
-import { addDaysToIsoDate, roundMoney, usdToBs } from "@/lib/pricing";
+import { getDefaultB2BSupplier } from "@/lib/business";
+import { addDaysToIsoDate, roundMoney } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   normalizeB2BBusinessType,
   type B2BBusinessType,
   type B2BClient,
+  type B2BOrder,
   type B2BPaymentModality,
   type B2BProduct,
   type B2BProductCost,
@@ -41,12 +39,7 @@ export interface CreateB2BOrderResult {
   ok: boolean;
   orderId?: string;
   orderNumber?: number;
-  deliveryPin?: string;
-  subtotalUsd?: number;
-  ivaAmountUsd?: number;
   includesIva?: boolean;
-  totalUsd?: number;
-  totalBs?: number;
   error?: string;
 }
 
@@ -160,7 +153,7 @@ export async function createB2BOrderAction(
       await Promise.all([
         admin
           .from("b2b_products")
-          .select("id, name, presentation, sale_price_usd")
+          .select("id, name, presentation")
           .eq("supplier_id", supplier.id)
           .eq("active", true)
           .in("id", productIds),
@@ -182,7 +175,7 @@ export async function createB2BOrderAction(
 
     const productsById = new Map<
       string,
-      Pick<B2BProduct, "id" | "name" | "presentation" | "sale_price_usd">
+      Pick<B2BProduct, "id" | "name" | "presentation">
     >();
     for (const row of productRows ?? []) {
       productsById.set(row.id, row);
@@ -309,38 +302,20 @@ export async function createB2BOrderAction(
       line_total_usd: number;
     }> = [];
 
-    let rawSubtotalUsd = 0;
-
     for (const [productId, qty] of normalizedMap.entries()) {
       const product = productsById.get(productId)!;
-      const unitPriceUsd = roundMoney(Number(product.sale_price_usd || 0));
-      const lineTotalUsd = roundMoney(unitPriceUsd * qty);
-      rawSubtotalUsd = roundMoney(rawSubtotalUsd + lineTotalUsd);
 
       orderItemsToInsert.push({
         product_id: product.id,
         product_name: product.name,
         presentation: product.presentation,
         qty,
-        unit_price_usd: unitPriceUsd,
-        line_total_usd: lineTotalUsd,
+        unit_price_usd: 0,
+        line_total_usd: 0,
       });
     }
 
     const ivaPct = Number(supplier.default_iva_pct ?? 16);
-    const totals = calculateB2BOrderTotals({
-      subtotalUsd: rawSubtotalUsd,
-      includesIva: Boolean(payload.includesIva),
-      ivaPct,
-    });
-
-    const dueDate =
-      validModality === "CREDITO"
-        ? addDaysToIsoDate(
-            getCaracasTodayIso(),
-            Math.max(1, Number(clientRecord.payment_terms_days || 7))
-          )
-        : null;
 
     const { data: createdOrder, error: orderErr } = await admin
       .from("b2b_orders")
@@ -348,33 +323,31 @@ export async function createB2BOrderAction(
         supplier_id: supplier.id,
         client_id: clientRecord.id,
         created_by_user_id: user.id,
-        delivery_status: "RECIBIDO",
+        delivery_status: "POR_COTIZAR",
         payment_status: "POR_COBRAR",
         payment_modality: validModality,
         document_type: payload.includesIva ? "FACTURA_FISCAL" : "NOTA_ENTREGA",
         includes_iva: Boolean(payload.includesIva),
         iva_pct: ivaPct,
-        subtotal_usd: totals.subtotal_usd,
-        iva_amount_usd: totals.iva_amount_usd,
-        total_usd: totals.total_usd,
+        subtotal_usd: 0,
+        iva_amount_usd: 0,
+        total_usd: 0,
         paid_usd: 0,
         exchange_rate_bs: effectiveRateBs,
         delivery_address: deliveryAddress,
-        due_date: dueDate,
+        due_date: null,
         notes,
       })
-      .select("id, order_number, delivery_pin, total_usd")
+      .select("id, order_number")
       .single<{
         id: string;
         order_number: number;
-        delivery_pin: string;
-        total_usd: number;
       }>();
 
     if (orderErr || !createdOrder) {
       return {
         ok: false,
-        error: orderErr?.message || "No se pudo crear el pedido B2B.",
+        error: orderErr?.message || "No se pudo crear la solicitud de presupuesto.",
       };
     }
 
@@ -429,18 +402,165 @@ export async function createB2BOrderAction(
       ok: true,
       orderId: createdOrder.id,
       orderNumber: createdOrder.order_number,
-      deliveryPin: createdOrder.delivery_pin,
-      subtotalUsd: totals.subtotal_usd,
-      ivaAmountUsd: totals.iva_amount_usd,
       includesIva: Boolean(payload.includesIva),
-      totalUsd: Number(createdOrder.total_usd),
-      totalBs: usdToBs(Number(createdOrder.total_usd), effectiveRateBs),
     };
   } catch (err) {
     console.error("[B2B createB2BOrderAction]", err);
     return {
       ok: false,
-      error: "Ocurrió un error inesperado al registrar tu pedido.",
+      error: "Ocurrió un error inesperado al registrar tu solicitud.",
+    };
+  }
+}
+
+export async function respondToB2BQuoteAction(payload: {
+  orderId: string;
+  decision: "APPROVE" | "REJECT";
+}): Promise<{
+  ok: boolean;
+  decision?: "APPROVE" | "REJECT";
+  orderNumber?: number;
+  deliveryPin?: string;
+  totalUsd?: number;
+  error?: string;
+}> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return {
+        ok: false,
+        error: "Debes iniciar sesión para responder a este presupuesto.",
+      };
+    }
+
+    const orderId = String(payload.orderId || "").trim();
+    if (!orderId) {
+      return { ok: false, error: "Presupuesto no especificado." };
+    }
+
+    const decision = payload.decision;
+    if (decision !== "APPROVE" && decision !== "REJECT") {
+      return { ok: false, error: "Decisión inválida." };
+    }
+
+    const admin = createAdminClient();
+    const { data: order } = await admin
+      .from("b2b_orders")
+      .select(
+        "id, order_number, client_id, delivery_status, payment_modality, delivery_pin, total_usd"
+      )
+      .eq("id", orderId)
+      .maybeSingle<
+        Pick<
+          B2BOrder,
+          | "id"
+          | "order_number"
+          | "client_id"
+          | "delivery_status"
+          | "payment_modality"
+          | "delivery_pin"
+          | "total_usd"
+        >
+      >();
+
+    if (!order) {
+      return { ok: false, error: "Presupuesto no encontrado." };
+    }
+
+    const { data: client } = await admin
+      .from("b2b_clients")
+      .select("id, user_id, payment_terms_days")
+      .eq("id", order.client_id)
+      .maybeSingle<Pick<B2BClient, "id" | "user_id" | "payment_terms_days">>();
+
+    if (!client || client.user_id !== user.id) {
+      return {
+        ok: false,
+        error: "No tienes permisos para responder a este presupuesto.",
+      };
+    }
+
+    if (order.delivery_status !== "COTIZADO") {
+      return {
+        ok: false,
+        error: "Este presupuesto ya fue respondido o aún está en revisión.",
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (decision === "APPROVE") {
+      const dueDate =
+        order.payment_modality === "CREDITO"
+          ? addDaysToIsoDate(
+              getCaracasTodayIso(),
+              Math.max(1, Number(client.payment_terms_days || 7))
+            )
+          : null;
+
+      const { error: updErr } = await admin
+        .from("b2b_orders")
+        .update({
+          delivery_status: "RECIBIDO",
+          payment_status: "POR_COBRAR",
+          client_approved_at: nowIso,
+          due_date: dueDate,
+          updated_at: nowIso,
+        })
+        .eq("id", order.id)
+        .eq("delivery_status", "COTIZADO");
+
+      if (updErr) {
+        return { ok: false, error: updErr.message };
+      }
+
+      revalidatePath("/business");
+      revalidatePath("/business/cuenta");
+      revalidatePath("/business/panel");
+
+      return {
+        ok: true,
+        decision: "APPROVE",
+        orderNumber: order.order_number,
+        deliveryPin: order.delivery_pin,
+        totalUsd: Number(order.total_usd || 0),
+      };
+    }
+
+    const { error: rejErr } = await admin
+      .from("b2b_orders")
+      .update({
+        delivery_status: "CANCELADO",
+        payment_status: "ANULADO",
+        client_rejected_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq("id", order.id)
+      .eq("delivery_status", "COTIZADO");
+
+    if (rejErr) {
+      return { ok: false, error: rejErr.message };
+    }
+
+    revalidatePath("/business");
+    revalidatePath("/business/cuenta");
+    revalidatePath("/business/panel");
+
+    return {
+      ok: true,
+      decision: "REJECT",
+      orderNumber: order.order_number,
+      totalUsd: Number(order.total_usd || 0),
+    };
+  } catch (err) {
+    console.error("[B2B respondToB2BQuoteAction]", err);
+    return {
+      ok: false,
+      error: "Ocurrió un error inesperado al procesar tu respuesta.",
     };
   }
 }

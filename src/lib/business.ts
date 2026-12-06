@@ -1,5 +1,10 @@
 import { getCurrentUserWithProfile } from "@/lib/auth";
+import {
+  normalizeVenezuelanWhatsappDigits,
+  type B2BWhatsappChannel,
+} from "@/lib/b2bWhatsapp";
 import { roundMoney } from "@/lib/pricing";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type {
   B2BClient,
@@ -137,4 +142,65 @@ export async function getUserB2BContext(
     memberRecord: memberRecord ?? null,
     clientProfile: clientProfile ?? null,
   };
+}
+
+/**
+ * Resolves the supplier's active WhatsApp channels matched with owner names.
+ */
+export async function getSupplierWhatsappChannels(
+  supplier: Pick<
+    B2BSupplier,
+    "id" | "whatsapp_primary" | "whatsapp_secondary"
+  > | null
+): Promise<B2BWhatsappChannel[]> {
+  if (!supplier) return [];
+
+  const rawPhones = [
+    supplier.whatsapp_primary,
+    supplier.whatsapp_secondary,
+  ].filter((p): p is string => Boolean(p && p.trim()));
+
+  if (rawPhones.length === 0) return [];
+
+  const ownerNameByDigits = new Map<string, string>();
+  const admin = createAdminClient();
+  const { data: ownerMembers } = await admin
+    .from("b2b_supplier_members")
+    .select("user_id")
+    .eq("supplier_id", supplier.id)
+    .eq("member_role", "owner");
+
+  const ownerUserIds = (ownerMembers ?? []).map(
+    (m: { user_id: string }) => m.user_id
+  );
+  if (ownerUserIds.length > 0) {
+    const { data: ownerProfiles } = await admin
+      .from("users")
+      .select("full_name, phone")
+      .in("id", ownerUserIds);
+
+    for (const p of (ownerProfiles ?? []) as Array<{
+      full_name: string | null;
+      phone: string | null;
+    }>) {
+      if (!p.phone || !p.full_name) continue;
+      const norm = normalizeVenezuelanWhatsappDigits(p.phone);
+      if (norm) ownerNameByDigits.set(norm, p.full_name.trim());
+    }
+  }
+
+  const seenDigits = new Set<string>();
+  const channels: B2BWhatsappChannel[] = [];
+  for (const phone of rawPhones) {
+    const norm = normalizeVenezuelanWhatsappDigits(phone);
+    if (!norm || seenDigits.has(norm)) continue;
+    seenDigits.add(norm);
+    const matchedName = ownerNameByDigits.get(norm);
+    channels.push({
+      label: matchedName || `WhatsApp ${channels.length + 1}`,
+      phone: phone.trim(),
+    });
+  }
+
+  return channels;
 }
