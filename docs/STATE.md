@@ -47,8 +47,8 @@
   - **Alta, edición e invitación por rubro:** selector de **Tipo de comercio** al crear/editar comercios en `/business/panel`, parámetro `&type=...` en el enlace de invitación (`/business/registro?name=...&phone=...&type=...`) y edición en `Mis datos` (`/business/cuenta`).
   - **Visibilidad por producto y catálogo filtrado (`/business`):** exclusión configurable por rubro al crear/editar productos en `/business/panel`, filtrado automático en `BusinessCatalogView` según el rubro del comercio (ocultando categorías vacías) y botón discreto **`Ver catálogo completo`** para pedidos puntuales fuera de rubro.
 
-- **Rama `feat/b2b-followups-panel` (pendiente migración SQL en Supabase y confirmación para merge/deploy):**
-  - **Panel de Seguimientos WhatsApp (`BusinessRemindersSheet.tsx` + `src/lib/b2bFollowups.ts`):** seguimientos periódicos por comercio (`b2b_client_followups` en `supabase/migrations/20261206_add_b2b_client_followups.sql`), motor determinista `$0/mes` que analiza frecuencia real de pedidos + `business_type` + catálogo para sugerir candidatos, periodicidad y productos, borrador humano editable antes de abrir `wa.me`, botón **Marcar atendido** para reprogramar el siguiente ciclo y acceso directo desde `Pedidos` y cada tarjeta de `Comercios`.
+- **Rama `feat/b2b-followups-panel` (migración SQL ya aplicada en Supabase; lista para merge/deploy):**
+  - **Bandeja de Seguimientos WhatsApp (`BusinessRemindersSheet.tsx` + `src/lib/b2bFollowups.ts`):** feed unificado tipo bandeja de salida con acción recomendada (**Pedir insumos** vs **Cobro / Abono** de facturas pendientes), 5 estilos rotativos de mensaje humano autocompletado y editable antes de abrir `wa.me`, seguimientos periódicos (`b2b_client_followups`), sugerencias deterministas `$0/mes` según historial + `business_type`, botón **Atendido** y acceso directo desde `Pedidos` y `Comercios`.
 
 ---
 
