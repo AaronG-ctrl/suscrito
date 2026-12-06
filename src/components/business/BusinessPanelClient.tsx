@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BellRing,
+  CalendarClock,
   Camera,
   Check,
   Copy,
@@ -38,7 +39,10 @@ import {
   type B2BPinTarget,
 } from "@/components/business/BusinessGpsDispatch";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
-import { BusinessRemindersSheet } from "@/components/business/BusinessRemindersSheet";
+import {
+  BusinessRemindersSheet,
+  type ReminderSheetTab,
+} from "@/components/business/BusinessRemindersSheet";
 import {
   BusinessTeamSheet,
   type TeamMemberRow,
@@ -59,6 +63,7 @@ import {
   normalizeB2BBusinessType,
   type B2BBusinessType,
   type B2BClient,
+  type B2BClientFollowup,
   type B2BClientPayment,
   type B2BDeliveryStatus,
   type B2BExpense,
@@ -114,6 +119,7 @@ interface BusinessPanelClientProps {
   orders: PanelOrderRow[];
   clients: B2BClient[];
   products: PanelProductRow[];
+  followups: B2BClientFollowup[];
   wholesalers: B2BWholesaler[];
   purchases: B2BWholesalerPurchase[];
   wholesalerPayments: B2BWholesalerPayment[];
@@ -248,6 +254,7 @@ export function BusinessPanelClient({
   orders,
   clients,
   products,
+  followups,
   wholesalers,
   purchases,
   wholesalerPayments,
@@ -381,7 +388,14 @@ export function BusinessPanelClient({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingUploadProductId = useRef<string | null>(null);
 
+  const [followupList, setFollowupList] =
+    useState<B2BClientFollowup[]>(followups);
   const [remindersOpen, setRemindersOpen] = useState(false);
+  const [remindersInitialTab, setRemindersInitialTab] =
+    useState<ReminderSheetTab>("seguimientos");
+  const [remindersClientId, setRemindersClientId] = useState<string | null>(
+    null
+  );
   const [pinTarget, setPinTarget] = useState<B2BPinTarget | null>(null);
   const [navTarget, setNavTarget] = useState<B2BNavTarget | null>(null);
   const [gpsStartingId, setGpsStartingId] = useState<string | null>(null);
@@ -428,6 +442,21 @@ export function BusinessPanelClient({
     supplier.name
   );
 
+  const followupsByClientId = useMemo(() => {
+    const map = new Map<string, B2BClientFollowup>();
+    for (const f of followupList) map.set(f.client_id, f);
+    return map;
+  }, [followupList]);
+
+  function openRemindersSheet(
+    tab: ReminderSheetTab = "seguimientos",
+    clientId: string | null = null
+  ) {
+    setRemindersInitialTab(tab);
+    setRemindersClientId(clientId);
+    setRemindersOpen(true);
+  }
+
   const remindersAlertCount = useMemo(() => {
     const active = orders.filter(
       (o) => o.delivery_status !== "CANCELADO" && o.payment_status !== "ANULADO"
@@ -451,8 +480,15 @@ export function BusinessPanelClient({
       }
     }
 
-    return debtClients.size + restockCount;
-  }, [orders]);
+    const todayIso = new Date(Date.now() - 4 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10);
+    const dueFollowups = followupList.filter(
+      (f) => f.active && f.next_due_date <= todayIso
+    ).length;
+
+    return dueFollowups + debtClients.size + restockCount;
+  }, [orders, followupList]);
 
   async function handleStartGpsForOrder(order: PanelOrderRow) {
     setGpsStartingId(order.id);
@@ -1002,11 +1038,11 @@ export function BusinessPanelClient({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setRemindersOpen(true)}
+                onClick={() => openRemindersSheet("seguimientos", null)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
               >
                 <BellRing className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-                <span>Recordatorios</span>
+                <span>Seguimientos</span>
                 {remindersAlertCount > 0 && (
                   <span className="rounded-full bg-mint px-1.5 py-0.5 text-[10px] font-extrabold text-ink">
                     {remindersAlertCount}
@@ -1385,6 +1421,20 @@ export function BusinessPanelClient({
                           </button>
                         </>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => openRemindersSheet("seguimientos", client.id)}
+                        title="Configurar seguimiento periódico por WhatsApp"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                        <span>
+                          {followupsByClientId.get(client.id)?.active
+                            ? `c/${followupsByClientId.get(client.id)?.frequency_days}d`
+                            : "Seguimiento"}
+                        </span>
+                      </button>
 
                       <button
                         type="button"
@@ -2286,6 +2336,11 @@ export function BusinessPanelClient({
         supplier={supplier}
         orders={orders}
         clients={clients}
+        products={products}
+        followups={followupList}
+        onFollowupsChange={setFollowupList}
+        initialTab={remindersInitialTab}
+        preselectedClientId={remindersClientId}
         tasaBcvUsd={liveUsd}
         tasaBcvEur={liveEur}
         rateMode={rateMode}
