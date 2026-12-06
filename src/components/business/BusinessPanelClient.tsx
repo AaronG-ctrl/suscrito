@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  TrendingUp,
   Users,
 } from "lucide-react";
 import {
@@ -25,6 +26,7 @@ import {
   updateB2BProductAction,
   updateB2BRateConfigAction,
 } from "@/app/business/panel/actions";
+import { BusinessFinancesTab } from "@/components/business/BusinessFinancesTab";
 import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
@@ -39,12 +41,16 @@ import {
   type B2BClient,
   type B2BClientPayment,
   type B2BDeliveryStatus,
+  type B2BExpense,
   type B2BOrder,
   type B2BOrderItem,
   type B2BPaymentMethod,
   type B2BPaymentModality,
   type B2BProduct,
   type B2BSupplier,
+  type B2BWholesaler,
+  type B2BWholesalerPayment,
+  type B2BWholesalerPurchase,
 } from "@/types/business";
 
 const CATEGORIES = [
@@ -84,13 +90,18 @@ interface BusinessPanelClientProps {
   orders: PanelOrderRow[];
   clients: B2BClient[];
   products: PanelProductRow[];
+  wholesalers: B2BWholesaler[];
+  purchases: B2BWholesalerPurchase[];
+  wholesalerPayments: B2BWholesalerPayment[];
+  expenses: B2BExpense[];
+  itemCosts: Array<{ order_id: string; line_cost_usd: number }>;
   kpis: PanelKpis;
   tasaBcvUsd: number;
   tasaBcvEur: number;
   initialRateMode: B2BRateCurrency;
 }
 
-type PanelTab = "pedidos" | "comercios" | "catalogo";
+type PanelTab = "pedidos" | "comercios" | "catalogo" | "finanzas";
 type OrderFilter = "TODOS" | "POR_COBRAR" | "EN_PROCESO" | "ENTREGADOS";
 
 function formatDateShort(iso: string) {
@@ -126,6 +137,11 @@ export function BusinessPanelClient({
   orders,
   clients,
   products,
+  wholesalers,
+  purchases,
+  wholesalerPayments,
+  expenses,
+  itemCosts,
   kpis,
   tasaBcvUsd,
   tasaBcvEur,
@@ -643,12 +659,13 @@ export function BusinessPanelClient({
       </div>
 
       {/* Tabs principales del panel */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 dark:border-slate-700 dark:bg-slate-800/90">
+      <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 dark:border-slate-700 dark:bg-slate-800/90">
         {(
           [
-            { id: "pedidos", label: `Pedidos (${orders.length})`, icon: ClipboardList },
-            { id: "comercios", label: `Comercios (${clients.length})`, icon: Users },
-            { id: "catalogo", label: `Catálogo (${products.length})`, icon: Package },
+            { id: "pedidos", label: "Pedidos", icon: ClipboardList },
+            { id: "comercios", label: "Comercios", icon: Users },
+            { id: "catalogo", label: "Catálogo", icon: Package },
+            { id: "finanzas", label: "Finanzas", icon: TrendingUp },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -658,7 +675,7 @@ export function BusinessPanelClient({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-xs transition-colors ${
+              className={`flex h-9 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] transition-colors sm:gap-1.5 sm:text-xs ${
                 active
                   ? "bg-mint font-bold text-ink shadow-sm"
                   : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
@@ -1090,6 +1107,22 @@ export function BusinessPanelClient({
             })}
           </div>
         </div>
+      )}
+
+      {/* TAB 4: FINANZAS (MAYORISTAS, GASTOS Y RENTABILIDAD) */}
+      {activeTab === "finanzas" && (
+        <BusinessFinancesTab
+          supplierId={supplier.id}
+          orders={orders}
+          wholesalers={wholesalers}
+          purchases={purchases}
+          wholesalerPayments={wholesalerPayments}
+          expenses={expenses}
+          itemCosts={itemCosts}
+          tasaBcvUsd={liveUsd}
+          tasaBcvEur={liveEur}
+          rateMode={rateMode}
+        />
       )}
 
       {/* MODAL: REGISTRAR ABONO DE CLIENTE */}

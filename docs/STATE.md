@@ -2,7 +2,7 @@
 
 > **Última actualización:** 2026-12-06  
 > **Versión estable:** `v1.0.0` (rama `main`, tag `v1.0.0`)  
-> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_Gvt7Tk5ZidBTKtbV3v7Eeh1efLE4` — Suscrito Hogar `v1.0.0` + Catálogo, Carrito, Checkout y Repetir Pedido B2B)  
+> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_BaZjbvQ5fCfnBZ5SiLiRjgC2gp58` — Suscrito Hogar `v1.0.0` + Catálogo, Carrito, Tasa BCV `$`/`€` y Panel Proveedor B2B)  
 > **Supabase:** `tqtoukpnlgztcttrxcsh` (9 tablas en `public`, todas con RLS activo)
 
 ---
@@ -23,13 +23,13 @@
 
 ---
 
-## En desarrollo (rama `feat/b2b-supplier-panel`)
+## En desarrollo (rama `feat/b2b-wholesalers-profitability`)
 
-- **Sesiones 1–3 integradas y desplegadas en `main`:** fundación Suscrito Business + catálogo real de **Insumos Fasano** (`77` productos en `8` categorías) + carrito, checkout flexible con IVA opcional y repetir pedido en vivo en `https://suscrito-omega.vercel.app/business`.
-- **Sesión 4 (en rama `feat/b2b-supplier-panel`):**
-  - Soporte dual **Tasa BCV Dólar ($) ↔ Tasa BCV Euro (€)** en `src/lib/bcv.ts` (`tasa_bcv_bs`, `tasa_bcv_eur_bs` y preferencia `b2b_rate_mode` en `system_config`) con selector en catálogo `/business`, checkout y panel `/business/panel`.
-  - **Panel interactivo del proveedor (`/business/panel`):** gestión de entregas, **Cuentas por cobrar y registro de abonos parciales** (USD/Bs en BCV $ o €), gestión de comercios + crear pedido en nombre del cliente, editor de precios/costos privados (`margen $ y %`) y subida de fotos a `b2b_product_images` (`/api/business/product-image`).
-  - **Pulido minimalista y corrección de header móvil:** eliminado solapamiento en `BusinessShell.tsx` / `ModeSwitcher.tsx` y simplificada la cabecera/tarjetas en `/business` y `/business/panel`.
+- **Sesiones 1–4 integradas y desplegadas en `main`:** fundación Suscrito Business + catálogo real de **Insumos Fasano** (`77` productos) + carrito/checkout flexible + tasa BCV dual (`$`/`€`) + panel del proveedor y header móvil limpio en `https://suscrito-omega.vercel.app`.
+- **Sesión 5 (en rama `feat/b2b-wholesalers-profitability`):**
+  - **Cuentas por Pagar a Mayoristas:** alta de distribuidores/mayoristas (`b2b_wholesalers`), registro de compras/retiros (`b2b_wholesaler_purchases`) y registro de abonos (`b2b_wholesaler_payments`) tanto por **nota específica** como al **saldo acumulado** con tasa **BCV $** o **BCV €**.
+  - **Gastos Operativos (`b2b_expenses`):** registro y eliminación rápida de transporte/gasolina, empaque, mermas/cambios y comisiones.
+  - **Tablero de Rentabilidad Mensual (`BusinessFinancesTab.tsx`):** selector por mes (`YYYY-MM`), ventas vs. cobrado, costos de mayoristas, gastos operativos, **Utilidad Neta**, **% Margen**, **Caja Libre Real** y ranking Top 5 de comercios y productos del mes.
 
 ---
 
@@ -43,6 +43,5 @@
 
 ## Backlog priorizado para próximas sesiones ("1 sesión = 1 cambio")
 
-1. **Sesión 5 Business — Mayoristas y Rentabilidad Mensual:** compras y abonos a mayoristas (por nota o saldo acumulado), gastos operativos y tablero mensual (*Ventas, Costos, Ganancia Neta y Caja Libre Real*).
-2. **Sesión 6 Business — Despacho GPS interno y recordatorios:** enlazar pedidos B2B con `DriverNavigationOverlay` / tracking en vivo y recordatorios por WhatsApp.
-3. **Mantenimiento base Suscrito (`v1.0.0`):** conectar remoto Git (GitHub), configurar `eslint.config.mjs`, pruebas unitarias (`pricing.ts`, `geo.ts`) y WhatsApp Cloud API real.
+1. **Sesión 6 Business — Despacho GPS interno y recordatorios:** enlazar pedidos B2B con `DriverNavigationOverlay` / tracking en vivo y recordatorios por WhatsApp.
+2. **Mantenimiento base Suscrito (`v1.0.0`):** conectar remoto Git (GitHub), configurar `eslint.config.mjs`, pruebas unitarias (`pricing.ts`, `geo.ts`) y WhatsApp Cloud API real.

@@ -46,7 +46,7 @@ Documento de mapa técnico para ubicar rápidamente módulos, endpoints, guardas
 - `src/components/comprador/`: `DriverLiveMap.tsx`, `RouteBuyClient.tsx`, `RouteCheckInButton.tsx`, `RouteDeliveryClient.tsx`, `ShopperProfileDocsClient.tsx`.
 - `src/components/ui/`: `Badge.tsx`, `BottomSheet.tsx` (`z-[1000]`), `Button.tsx`, `Card.tsx`, `Input.tsx`, `PwaInstallPrompt.tsx`, `ThemeToggle.tsx`.
 - `src/components/layout/`: `AppShell.tsx`, `LogoutButton.tsx`, `ModeSwitcher.tsx` (switcher dual Hogar ↔ Business).
-- `src/components/business/`: `BusinessShell.tsx`, `BusinessCatalogView.tsx` (explorador interactivo con buscador, 8 categorías, USD/Bs BCV `$`/`€`, carrito persistente, checkout flexible con IVA opcional y repetir pedido), `BusinessPanelClient.tsx` (panel proveedor interactivo).
+- `src/components/business/`: `BusinessShell.tsx`, `BusinessCatalogView.tsx` (explorador interactivo con buscador, 8 categorías, USD/Bs BCV `$`/`€`, carrito persistente, checkout flexible con IVA opcional y repetir pedido), `BusinessPanelClient.tsx` (panel proveedor interactivo), `BusinessFinancesTab.tsx` (mayoristas, cuentas por pagar, gastos operativos y rentabilidad mensual).
 - `src/app/business/actions.ts`: `createB2BOrderAction` (validación server-side de precios, auto-ficha `b2b_clients`, orden + ítems y snapshot privado en `b2b_order_item_costs`).
 - `src/app/business/panel/actions.ts`: acciones privadas del proveedor (tasa BCV `$`/`€`, estados de entrega, abonos de clientes, alta de comercios, creación de pedidos para clientes y edición de catálogo/costos).
 - `src/lib/bcv.ts`: sincronización dual oficial Dólar (`tasa_bcv_bs`) y Euro (`tasa_bcv_eur_bs`) + preferencia `b2b_rate_mode`.
