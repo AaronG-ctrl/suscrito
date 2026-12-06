@@ -2,8 +2,8 @@
 
 > **Última actualización:** 2026-12-06  
 > **Versión estable:** `v1.0.0` (rama `main`, tag `v1.0.0`)  
-> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_FkGBk3xYaRZzS9ncR9gnbLf59rci` — Suscrito Hogar `v1.0.0` + Suscrito Business completo hasta Mayoristas y Rentabilidad Mensual)  
-> **Supabase:** `tqtoukpnlgztcttrxcsh` (9 tablas en `public`, todas con RLS activo)
+> **Producción en vivo:** https://suscrito-omega.vercel.app (deploy `dpl_BYtkchwvikbjxUwZTDMZoqtKrYKU` — Suscrito Hogar `v1.0.0` + Suscrito Business completo: Sesiones 1–6)  
+> **Supabase:** `tqtoukpnlgztcttrxcsh` (22 tablas en `public`: 9 Hogar + 13 `b2b_*`, todas con RLS activo)
 
 ---
 
@@ -23,12 +23,14 @@
 
 ---
 
-## En desarrollo (rama `feat/b2b-gps-dispatch-reminders`)
+## Suscrito Business (piloto Insumos Fasano — integrado y en vivo en `main`)
 
-- **Sesiones 1–5 integradas y desplegadas en `main`:** fundación Suscrito Business + catálogo real de **Insumos Fasano** (`77` productos) + carrito/checkout flexible + tasa BCV dual (`$`/`€`) + panel del proveedor + mayoristas, cuentas por pagar, gastos operativos y rentabilidad mensual en vivo en `https://suscrito-omega.vercel.app`.
-- **Sesión 6 (en rama `feat/b2b-gps-dispatch-reminders`):**
-  - **Despacho GPS 100% interno en Suscrito Business (`BusinessGpsDispatch.tsx`):** fijar pin exacto de comercios/pedidos con `AddressMapPicker` (`updateB2BClientAddressAction`), navegación giro a giro dentro de `DriverNavigationOverlay` (tiles Esri + OSRM + Heading-Up + voz, cero enlaces externos a Waze/Google Maps) y cierre de entrega mediante PIN de 4 dígitos (`confirmB2BDeliveryByPinAction`).
-  - **Recordatorios inteligentes por WhatsApp (`BusinessRemindersSheet.tsx`):** alertas de **Cobranza** (saldos pendientes/vencidos con desglose USD + Bs. a tasa BCV `$`/`€` y link a `/business/cuenta`) y alertas de **Reposición** (comercios con ≥ 10 días desde su último pedido y link directo a `/business`).
+- **Sesiones 1–6 desplegadas en producción (`https://suscrito-omega.vercel.app/business`):**
+  - **Fundación B2B y navegación dual:** 13 tablas `b2b_*` con RLS (`Insumos Fasano` activo), switcher **Hogar ↔ Business** y header minimalista sin solapamientos.
+  - **Catálogo real:** `77` productos en `8` categorías (`b2b_products` + `b2b_product_costs`) + bucket público `b2b_product_images`.
+  - **Carrito, checkout flexible y repetir pedido:** modalidades `Contra entrega`, `A crédito / Abonos`, `Pago inmediato`, selector fiscal `Sin IVA / +16% IVA`, tasa dual **BCV Dólar ($) / BCV Euro (€)** y repetición en 1 toque desde `/business` o `/business/cuenta`.
+  - **Estado de cuenta del comercio (`/business/cuenta`):** saldo pendiente transparente desglosado por pedido y productos + historial de abonos.
+  - **Panel del proveedor (`/business/panel`):** gestión de entregas, abonos parciales de comercios, alta de clientes y creación de pedidos, editor de precios/costos privados (`margen $/%`), subida de fotos, **mayoristas / cuentas por pagar**, **gastos operativos**, **rentabilidad mensual**, **despacho GPS interno con cierre por PIN** y **recordatorios WhatsApp (cobranza y reposición)**.
 
 ---
 
