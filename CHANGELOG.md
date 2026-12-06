@@ -6,6 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Changed
+- **Suscrito Business (IVA a nivel de carrito y desglose Base + IVA + Total):**
+  - Eliminado el selector `Sin IVA / +16% IVA` y las etiquetas `s/ IVA` / `c/ IVA` del explorador de catálogo, barra flotante y consultas por producto en `/business` (`BusinessCatalogView.tsx`), mostrando precios base limpios.
+  - Creado el componente compartido `BusinessIvaSummaryCard.tsx` con selector dual **Nota de entrega (Sin IVA) ↔ Factura fiscal (+16% IVA)** aplicado sobre todo el carrito y desglose completo **Base imponible + IVA + Total** en USD y Bs. (recordando la preferencia del comercio y del pedido al repetir).
+  - Homologado el modal **"Crear pedido para comercio"** en la vista del proveedor Insumos Fasano (`/business/panel` -> `BusinessPanelClient.tsx`) con lista editable del carrito del pedido, `BusinessIvaSummaryCard` y resumen Base + IVA en tarjetas de pedidos con factura fiscal.
+  - Ampliado `createB2BOrderAction` (`src/app/business/actions.ts`) para retornar el desglose `subtotalUsd`, `ivaAmountUsd` e `includesIva` hacia la confirmación y mensaje WhatsApp post-pedido.
+
 ### Added
 - **Suscrito Business (Sesión 9 — Tipo de Comercio y Catálogo Filtrado por Rubro):**
   - Migración `add_b2b_business_type_and_product_visibility` en Supabase: `b2b_clients.business_type` (8 rubros: `general`, `pizzeria`, `sushi_asiatica`, `hamburgueseria_fastfood`, `panaderia_pasteleria`, `restaurante_criollo`, `saludable_poke`, `charcuteria_abasto`) y `b2b_products.hidden_for_types` precargado en `33` productos específicos del catálogo real.

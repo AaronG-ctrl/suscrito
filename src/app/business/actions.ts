@@ -42,6 +42,9 @@ export interface CreateB2BOrderResult {
   orderId?: string;
   orderNumber?: number;
   deliveryPin?: string;
+  subtotalUsd?: number;
+  ivaAmountUsd?: number;
+  includesIva?: boolean;
   totalUsd?: number;
   totalBs?: number;
   error?: string;
@@ -427,6 +430,9 @@ export async function createB2BOrderAction(
       orderId: createdOrder.id,
       orderNumber: createdOrder.order_number,
       deliveryPin: createdOrder.delivery_pin,
+      subtotalUsd: totals.subtotal_usd,
+      ivaAmountUsd: totals.iva_amount_usd,
+      includesIva: Boolean(payload.includesIva),
       totalUsd: Number(createdOrder.total_usd),
       totalBs: usdToBs(Number(createdOrder.total_usd), effectiveRateBs),
     };
