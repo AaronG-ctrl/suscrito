@@ -31,6 +31,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Movidos los controles de tipo de comercio, tasa asignada (incluida tasa personalizada en Bs.), pin GPS, seguimiento WhatsApp y enlace prellenado al `BottomSheet` **"Configurar comercio"**.
 
 ### Added
+- **Abonos por antigüedad (FIFO) + vista de facturas por comercio (`feat/b2b-fifo-payments-and-client-detail`):**
+  - Cargado en `b2b_client_payments` el abono histórico de **Chill Sushi (\$500,00 del 25/11/2026)** distribuido automáticamente por antigüedad en `#006` (\$71), `#007` (\$251) y `#008` (\$178).
+  - Actualizada `recordB2BClientPaymentAction` (`src/app/business/panel/actions.ts`) para aplicar abonos por antigüedad (FIFO por `order_number ASC`) limitados al saldo pendiente total, manteniendo el modo de factura específica.
+  - Creado [`src/components/business/panel/BusinessClientPaymentSheet.tsx`](./src/components/business/panel/BusinessClientPaymentSheet.tsx) con selector de modo (`Por antigüedad (auto)` vs `Factura específica`) y vista previa en vivo de distribución FIFO.
+  - Creada [`src/components/business/panel/BusinessClientDetailView.tsx`](./src/components/business/panel/BusinessClientDetailView.tsx) dentro de `Comercios` al pulsar la tarjeta de un comercio, mostrando todas sus facturas, acciones por factura y creación de pedidos con el comercio preseleccionado/bloqueado (`lockedClient` en `BusinessCreateOrderSheet.tsx`).
 - **Acceso directo por enlace único por comercio (`feat/b2b-magic-link`):**
   - Migración SQL [`supabase/migrations/20261206_add_b2b_client_magic_links.sql`](./supabase/migrations/20261206_add_b2b_client_magic_links.sql) aplicada en Supabase: columna `access_token` única con default aleatorio en `b2b_clients`.
   - Nuevo endpoint [`src/app/business/acceso/[token]/route.ts`](./src/app/business/acceso/%5Btoken%5D/route.ts) y helper [`src/lib/b2bMagicSession.ts`](./src/lib/b2bMagicSession.ts) para autenticar comercios vía cookie `HttpOnly` firmada (HMAC-SHA256, 90 días, invalidable al regenerar token).
