@@ -191,6 +191,7 @@ export interface B2BWholesaler {
   phone: string | null;
   location: string | null;
   notes: string | null;
+  access_token?: string | null;
   active: boolean;
   created_at: string;
 }
@@ -241,6 +242,7 @@ export interface B2BClient {
   preferred_rate_type: B2BRateType;
   custom_rate_bs: number | null;
   notes: string | null;
+  access_token?: string | null;
   active: boolean;
   created_at: string;
 }

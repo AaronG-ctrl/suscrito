@@ -10,12 +10,14 @@ import {
   MapPin,
   MessageCircle,
   Plus,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import {
   createB2BClientAction,
+  regenerateB2BClientMagicTokenAction,
   updateB2BClientBusinessTypeAction,
   updateB2BClientRateAction,
 } from "@/app/business/panel/actions";
@@ -44,6 +46,7 @@ import {
   type B2BSupplier,
 } from "@/types/business";
 import {
+  buildBusinessMagicAccessUrl,
   buildBusinessRegisterUrl,
   buildGeneralRegisterWhatsappUrl,
   buildInviteWhatsappUrl,
@@ -104,6 +107,9 @@ export function BusinessClientsTab({
   const [configRateError, setConfigRateError] = useState<string | null>(null);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [regeneratingTokenId, setRegeneratingTokenId] = useState<string | null>(
+    null
+  );
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -391,15 +397,11 @@ export function BusinessClientsTab({
             {filteredClients.map((client) => {
               const pending = clientBalances.get(client.id) ?? 0;
               const hasAccount = Boolean(client.user_id);
-              const clientRegisterUrl = !hasAccount
-                ? buildBusinessRegisterUrl(appOrigin, client)
-                : null;
-              const inviteWaUrl = clientRegisterUrl
-                ? buildInviteWhatsappUrl(
-                    client,
-                    clientRegisterUrl,
-                    supplier.name
-                  )
+              const clientAccessUrl = client.access_token
+                ? buildBusinessMagicAccessUrl(appOrigin, client.access_token)
+                : buildBusinessRegisterUrl(appOrigin, client);
+              const inviteWaUrl = !hasAccount
+                ? buildInviteWhatsappUrl(client, clientAccessUrl, supplier.name)
                 : null;
               const businessType = normalizeB2BBusinessType(client.business_type);
               const rateType = normalizeB2BRateType(client.preferred_rate_type);
@@ -630,17 +632,14 @@ export function BusinessClientsTab({
       >
         {configClient &&
           (() => {
-            const hasAccount = Boolean(configClient.user_id);
-            const configRegisterUrl = !hasAccount
-              ? buildBusinessRegisterUrl(appOrigin, configClient)
-              : null;
-            const configInviteWaUrl = configRegisterUrl
-              ? buildInviteWhatsappUrl(
-                  configClient,
-                  configRegisterUrl,
-                  supplier.name
-                )
-              : null;
+            const configAccessUrl = configClient.access_token
+              ? buildBusinessMagicAccessUrl(appOrigin, configClient.access_token)
+              : buildBusinessRegisterUrl(appOrigin, configClient);
+            const configInviteWaUrl = buildInviteWhatsappUrl(
+              configClient,
+              configAccessUrl,
+              supplier.name
+            );
             const activeFollowup = followupsByClientId.get(configClient.id);
 
             return (
@@ -776,14 +775,14 @@ export function BusinessClientsTab({
                     </button>
                   </div>
 
-                  {!hasAccount && configRegisterUrl && (
-                    <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="space-y-2 pt-1">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() =>
                           handleCopyRegisterLink(
                             configClient.id,
-                            configRegisterUrl
+                            configAccessUrl
                           )
                         }
                         className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
@@ -791,17 +790,17 @@ export function BusinessClientsTab({
                         {copiedKey === configClient.id ? (
                           <>
                             <Check className="h-3.5 w-3.5 text-emerald-600" />
-                            <span>Link copiado</span>
+                            <span>Enlace copiado</span>
                           </>
                         ) : (
                           <>
                             <Copy className="h-3.5 w-3.5 text-secondary" />
-                            <span>Copiar link</span>
+                            <span>Copiar enlace</span>
                           </>
                         )}
                       </button>
 
-                      {configInviteWaUrl && (
+                      {configInviteWaUrl ? (
                         <a
                           href={configInviteWaUrl}
                           target="_blank"
@@ -809,11 +808,61 @@ export function BusinessClientsTab({
                           className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-mint px-3 text-xs font-bold text-ink hover:bg-mint-hover"
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
-                          <span>Invitar WhatsApp</span>
+                          <span>Enviar enlace</span>
                         </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={regeneratingTokenId === configClient.id}
+                          onClick={async () => {
+                            setRegeneratingTokenId(configClient.id);
+                            await regenerateB2BClientMagicTokenAction({
+                              supplierId: supplier.id,
+                              clientId: configClient.id,
+                            });
+                            setRegeneratingTokenId(null);
+                            router.refresh();
+                          }}
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 text-secondary ${
+                              regeneratingTokenId === configClient.id
+                                ? "animate-spin"
+                                : ""
+                            }`}
+                          />
+                          <span>Regenerar enlace</span>
+                        </button>
                       )}
                     </div>
-                  )}
+
+                    {configInviteWaUrl && (
+                      <button
+                        type="button"
+                        disabled={regeneratingTokenId === configClient.id}
+                        onClick={async () => {
+                          setRegeneratingTokenId(configClient.id);
+                          await regenerateB2BClientMagicTokenAction({
+                            supplierId: supplier.id,
+                            clientId: configClient.id,
+                          });
+                          setRegeneratingTokenId(null);
+                          router.refresh();
+                        }}
+                        className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-medium text-secondary hover:bg-slate-100 hover:text-ocean disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${
+                            regeneratingTokenId === configClient.id
+                              ? "animate-spin"
+                              : ""
+                          }`}
+                        />
+                        <span>Regenerar enlace (revoca el anterior)</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             );

@@ -7,6 +7,7 @@ import {
   type B2BRateType,
 } from "@/lib/b2bRates";
 import { getB2BRateSnapshot } from "@/lib/bcv";
+import { getVerifiedB2BMagicClient } from "@/lib/b2bMagicSession";
 import { getDefaultB2BSupplier } from "@/lib/business";
 import { addDaysToIsoDate, roundMoney } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -92,8 +93,11 @@ export async function createB2BOrderAction(
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    const magicClient = !user
+      ? await getVerifiedB2BMagicClient(payload.supplierId)
+      : null;
 
-    if (!user) {
+    if (!user && !magicClient) {
       return { ok: false, error: "Debes iniciar sesión para registrar tu pedido." };
     }
 
@@ -191,12 +195,16 @@ export async function createB2BOrderAction(
       costsByProductId.set(row.product_id, row);
     }
 
-    const { data: existingClient } = await admin
-      .from("b2b_clients")
-      .select("*")
-      .eq("supplier_id", supplier.id)
-      .eq("user_id", user.id)
-      .maybeSingle<B2BClient>();
+    const existingClient = user
+      ? (
+          await admin
+            .from("b2b_clients")
+            .select("*")
+            .eq("supplier_id", supplier.id)
+            .eq("user_id", user.id)
+            .maybeSingle<B2BClient>()
+        ).data
+      : magicClient;
 
     let clientRecord: B2BClient;
 
@@ -225,6 +233,9 @@ export async function createB2BOrderAction(
       }
       clientRecord = updatedClient;
     } else {
+      if (!user) {
+        return { ok: false, error: "Comercio no encontrado." };
+      }
       const unlinkedClient = await findUnlinkedClientByPhone(
         admin,
         supplier.id,
@@ -329,7 +340,7 @@ export async function createB2BOrderAction(
       .insert({
         supplier_id: supplier.id,
         client_id: clientRecord.id,
-        created_by_user_id: user.id,
+        created_by_user_id: user?.id ?? null,
         delivery_status: "POR_COTIZAR",
         payment_status: "POR_COBRAR",
         payment_modality: validModality,
@@ -438,8 +449,9 @@ export async function respondToB2BQuoteAction(payload: {
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    const magicClient = !user ? await getVerifiedB2BMagicClient() : null;
 
-    if (!user) {
+    if (!user && !magicClient) {
       return {
         ok: false,
         error: "Debes iniciar sesión para responder a este presupuesto.",
@@ -487,7 +499,12 @@ export async function respondToB2BQuoteAction(payload: {
       .eq("id", order.client_id)
       .maybeSingle<Pick<B2BClient, "id" | "user_id" | "payment_terms_days">>();
 
-    if (!client || client.user_id !== user.id) {
+    const isOwner = Boolean(
+      client &&
+        ((user && client.user_id === user.id) ||
+          (magicClient && client.id === magicClient.id))
+    );
+    if (!client || !isOwner) {
       return {
         ok: false,
         error: "No tienes permisos para responder a este presupuesto.",
@@ -727,8 +744,9 @@ export async function updateOwnB2BClientProfileAction(payload: {
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    const magicClient = !user ? await getVerifiedB2BMagicClient() : null;
 
-    if (!user) {
+    if (!user && !magicClient) {
       return { ok: false, error: "Debes iniciar sesión." };
     }
 
@@ -747,12 +765,18 @@ export async function updateOwnB2BClientProfileAction(payload: {
     }
 
     const admin = createAdminClient();
-    const { data: existing } = await admin
-      .from("b2b_clients")
-      .select("id")
-      .eq("supplier_id", supplier.id)
-      .eq("user_id", user.id)
-      .maybeSingle<{ id: string }>();
+    const existing = user
+      ? (
+          await admin
+            .from("b2b_clients")
+            .select("id")
+            .eq("supplier_id", supplier.id)
+            .eq("user_id", user.id)
+            .maybeSingle<{ id: string }>()
+        ).data
+      : magicClient && magicClient.supplier_id === supplier.id
+      ? { id: magicClient.id }
+      : null;
 
     const nextBusinessType =
       payload.businessType !== undefined
@@ -777,6 +801,9 @@ export async function updateOwnB2BClientProfileAction(payload: {
 
       if (error) return { ok: false, error: error.message };
     } else {
+      if (!user) {
+        return { ok: false, error: "Comercio no encontrado." };
+      }
       const unlinkedClient = await findUnlinkedClientByPhone(
         admin,
         supplier.id,
@@ -831,5 +858,86 @@ export async function updateOwnB2BClientProfileAction(payload: {
   } catch (err) {
     console.error("[B2B updateOwnB2BClientProfileAction]", err);
     return { ok: false, error: "No se pudieron guardar los datos." };
+  }
+}
+
+/**
+ * Allows a client browsing via their direct link to optionally create
+ * an email + password login linked to their existing commerce profile.
+ */
+export async function upgradeMagicClientToAccountAction(payload: {
+  email: string;
+  password: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const magicClient = await getVerifiedB2BMagicClient();
+    if (!magicClient) {
+      return { ok: false, error: "Enlace de comercio no válido." };
+    }
+    if (magicClient.user_id) {
+      return { ok: false, error: "Este comercio ya tiene una cuenta asociada." };
+    }
+
+    const email = payload.email.trim().toLowerCase();
+    const password = payload.password;
+    if (!email || !email.includes("@")) {
+      return { ok: false, error: "Ingresa un correo electrónico válido." };
+    }
+    if (!password || password.length < 6) {
+      return { ok: false, error: "La contraseña debe tener al menos 6 caracteres." };
+    }
+
+    const admin = createAdminClient();
+    const { data: createdUser, error: authErr } =
+      await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          role: "cliente",
+          full_name: magicClient.business_name,
+          phone: magicClient.phone || undefined,
+        },
+      });
+
+    if (authErr || !createdUser.user) {
+      return {
+        ok: false,
+        error:
+          authErr?.message?.toLowerCase().includes("already")
+            ? "Ese correo ya está registrado. Inicia sesión con tu clave."
+            : authErr?.message || "No se pudo crear la cuenta.",
+      };
+    }
+
+    const userId = createdUser.user.id;
+    await admin.from("users").upsert(
+      {
+        id: userId,
+        email,
+        full_name: magicClient.business_name,
+        phone: magicClient.phone || null,
+        role: "cliente",
+      },
+      { onConflict: "id" }
+    );
+
+    const { error: linkErr } = await admin
+      .from("b2b_clients")
+      .update({ user_id: userId })
+      .eq("id", magicClient.id)
+      .is("user_id", null);
+
+    if (linkErr) {
+      return { ok: false, error: linkErr.message };
+    }
+
+    revalidatePath("/business");
+    revalidatePath("/business/cuenta");
+    revalidatePath("/business/panel");
+    return { ok: true };
+  } catch (err) {
+    console.error("[B2B upgradeMagicClientToAccountAction]", err);
+    return { ok: false, error: "No se pudo crear la cuenta." };
   }
 }

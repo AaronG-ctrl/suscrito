@@ -31,6 +31,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Movidos los controles de tipo de comercio, tasa asignada (incluida tasa personalizada en Bs.), pin GPS, seguimiento WhatsApp y enlace prellenado al `BottomSheet` **"Configurar comercio"**.
 
 ### Added
+- **Acceso directo por enlace único por comercio (`feat/b2b-magic-link`):**
+  - Migración SQL [`supabase/migrations/20261206_add_b2b_client_magic_links.sql`](./supabase/migrations/20261206_add_b2b_client_magic_links.sql) aplicada en Supabase: columna `access_token` única con default aleatorio en `b2b_clients`.
+  - Nuevo endpoint [`src/app/business/acceso/[token]/route.ts`](./src/app/business/acceso/%5Btoken%5D/route.ts) y helper [`src/lib/b2bMagicSession.ts`](./src/lib/b2bMagicSession.ts) para autenticar comercios vía cookie `HttpOnly` firmada (HMAC-SHA256, 90 días, invalidable al regenerar token).
+  - Integrado en `getUserB2BContext`, `/business`, `/business/cuenta` y acciones de cliente (`createB2BOrderAction`, `respondToB2BQuoteAction`, `updateOwnB2BClientProfileAction`).
+  - Botón **Invitar** y modal **Configurar comercio** en `BusinessClientsTab.tsx` actualizados para compartir/copiar/regenerar el enlace directo por WhatsApp; opción discreta en `BusinessClientProfileButton.tsx` (`upgradeMagicClientToAccountAction`) para crear acceso con correo y contraseña cuando el comercio lo desee.
 - **Selector de días de crédito y carga inicial de comercios Insumos Fasano (`feat/b2b-credit-days-and-fasano-clients`):**
   - Migración SQL [`supabase/migrations/20261206_add_b2b_order_credit_days.sql`](./supabase/migrations/20261206_add_b2b_order_credit_days.sql) aplicada en Supabase: columna `credit_days` en `b2b_orders` y default de `14` días en `b2b_clients.payment_terms_days`.
   - Nuevo componente [`src/components/business/BusinessCreditDaysSelector.tsx`](./src/components/business/BusinessCreditDaysSelector.tsx) integrado en `BusinessCreateOrderSheet.tsx` y `BusinessQuoteEditorSheet.tsx` para seleccionar días de crédito (`7`, `14`, `21`, `30` o personalizado) al confirmar/crear pedidos a crédito, recalculando la fecha de vencimiento al aprobar presupuesto en `respondToB2BQuoteAction`.

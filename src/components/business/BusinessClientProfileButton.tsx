@@ -3,7 +3,11 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Settings2 } from "lucide-react";
-import { updateOwnB2BClientProfileAction } from "@/app/business/actions";
+import {
+  updateOwnB2BClientProfileAction,
+  upgradeMagicClientToAccountAction,
+} from "@/app/business/actions";
+import { createClient } from "@/lib/supabase/client";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import {
@@ -23,11 +27,13 @@ interface BusinessClientProfileButtonProps {
     businessType?: B2BBusinessType;
   };
   buttonLabel?: string;
+  canCreateAccount?: boolean;
 }
 
 export function BusinessClientProfileButton({
   initialData,
   buttonLabel = "Mis datos",
+  canCreateAccount = false,
 }: BusinessClientProfileButtonProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -44,6 +50,40 @@ export function BusinessClientProfileButton({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showAccountForm, setShowAccountForm] = useState(false);
+  const [accEmail, setAccEmail] = useState("");
+  const [accPassword, setAccPassword] = useState("");
+  const [accBusy, setAccBusy] = useState(false);
+  const [accError, setAccError] = useState<string | null>(null);
+  const [accSaved, setAccSaved] = useState(false);
+
+  async function handleCreateAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (accBusy) return;
+    setAccError(null);
+    setAccBusy(true);
+
+    const res = await upgradeMagicClientToAccountAction({
+      email: accEmail,
+      password: accPassword,
+    });
+
+    if (!res.ok) {
+      setAccError(res.error || "No se pudo crear la cuenta.");
+      setAccBusy(false);
+      return;
+    }
+
+    const supabase = createClient();
+    await supabase.auth.signInWithPassword({
+      email: accEmail.trim().toLowerCase(),
+      password: accPassword,
+    });
+
+    setAccBusy(false);
+    setAccSaved(true);
+    router.refresh();
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -167,6 +207,70 @@ export function BusinessClientProfileButton({
             {saving ? "Guardando..." : "Guardar mis datos"}
           </Button>
         </form>
+
+        {canCreateAccount && !accSaved && (
+          <div className="mt-4 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+            {!showAccountForm ? (
+              <button
+                type="button"
+                onClick={() => setShowAccountForm(true)}
+                className="w-full text-center text-[11px] font-medium text-secondary hover:text-ocean dark:hover:text-slate-100"
+              >
+                Crear acceso con correo y contraseña (opcional)
+              </button>
+            ) : (
+              <form onSubmit={handleCreateAccount} className="space-y-2.5">
+                <p className="text-[11px] font-semibold text-secondary">
+                  Opcional: guarda un correo y contraseña para entrar desde otros dispositivos.
+                </p>
+                <input
+                  type="email"
+                  required
+                  value={accEmail}
+                  onChange={(e) => setAccEmail(e.target.value)}
+                  placeholder="Correo electrónico"
+                  className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={accPassword}
+                  onChange={(e) => setAccPassword(e.target.value)}
+                  placeholder="Contraseña (mín. 6 caracteres)"
+                  className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+                {accError && (
+                  <p className="text-xs font-medium text-red-600">{accError}</p>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAccountForm(false)}
+                    className="h-9 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-secondary dark:border-slate-700"
+                  >
+                    Cancelar
+                  </button>
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    size="sm"
+                    fullWidth
+                    disabled={accBusy}
+                  >
+                    {accBusy ? "Creando..." : "Guardar acceso"}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+
+        {accSaved && (
+          <p className="mt-3 text-center text-xs font-semibold text-emerald-600">
+            Acceso con correo guardado correctamente.
+          </p>
+        )}
       </BottomSheet>
     </>
   );

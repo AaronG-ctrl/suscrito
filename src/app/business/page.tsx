@@ -17,6 +17,7 @@ import {
   getSupplierWhatsappChannels,
   getUserB2BContext,
 } from "@/lib/business";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { B2BOrder, B2BOrderItem, B2BPublicProduct } from "@/types/business";
 
@@ -80,8 +81,9 @@ export default async function BusinessHomePage({
     }
 
     if (context.clientProfile) {
+      const clientReader = context.current ? supabase : createAdminClient();
       const [{ data: latestOrder }, { count: quotedCount }] = await Promise.all([
-        supabase
+        clientReader
           .from("b2b_orders")
           .select("id, order_number, created_at, includes_iva, payment_modality")
           .eq("client_id", context.clientProfile.id)
@@ -94,7 +96,7 @@ export default async function BusinessHomePage({
               "id" | "order_number" | "created_at" | "includes_iva" | "payment_modality"
             >
           >(),
-        supabase
+        clientReader
           .from("b2b_orders")
           .select("id", { count: "exact", head: true })
           .eq("client_id", context.clientProfile.id)
@@ -104,7 +106,7 @@ export default async function BusinessHomePage({
       pendingQuotesCount = quotedCount ?? 0;
 
       if (latestOrder) {
-        const { data: latestItems } = await supabase
+        const { data: latestItems } = await clientReader
           .from("b2b_order_items")
           .select("product_id, product_name, presentation, qty")
           .eq("order_id", latestOrder.id)
@@ -135,7 +137,7 @@ export default async function BusinessHomePage({
 
       const repeatId = repeat?.trim();
       if (repeatId) {
-        const { data: requestedOrder } = await supabase
+        const { data: requestedOrder } = await clientReader
           .from("b2b_orders")
           .select("id, order_number, includes_iva, payment_modality")
           .eq("id", repeatId)
@@ -148,7 +150,7 @@ export default async function BusinessHomePage({
           >();
 
         if (requestedOrder) {
-          const { data: requestedItems } = await supabase
+          const { data: requestedItems } = await clientReader
             .from("b2b_order_items")
             .select("product_id, qty")
             .eq("order_id", requestedOrder.id)
