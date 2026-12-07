@@ -135,7 +135,7 @@ function BusinessRegisterForm() {
               onChange={(e) =>
                 setBusinessType(normalizeB2BBusinessType(e.target.value))
               }
-              className="h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-ocean focus:border-mint focus:outline-none focus:ring-2 focus:ring-mint/30 sm:h-11"
+              className="h-10 w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-ocean focus:border-mint focus:outline-none focus:ring-2 focus:ring-mint/30 sm:h-11 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
               {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>

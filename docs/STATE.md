@@ -68,6 +68,10 @@
   - Cabecera compactada eliminando el texto redundante bajo el buscador e integrando **`Repetir #N`** junto al input de búsqueda; degradados laterales de categorías alineados con `bg-appbg` / `#090f1a`.
   - Cantidades editables directamente con teclado numérico (`QtyInput`, 1–500) en tarjetas de producto y líneas del carrito.
   - Checkout resumido en 2 líneas (`Entregar a: [Comercio] · [Dirección]` + botón `Editar` / `Listo`) cuando el comercio ya tiene ficha completa.
+- **Fase 3 claridad financiera en `/business/cuenta` y pulido dark mode en `/business/registro`:**
+  - Jerarquía renovada en `/business/cuenta`: tarjeta principal destacando **Saldo pendiente** (con equivalente estimado en Bs. según la tasa asignada al comercio) y métricas secundarias (`Total despachado` / `Total abonado`) debajo.
+  - Sección prioritaria **`Requiere tu aprobación`** anclada arriba del historial para presupuestos en estado `COTIZADO`.
+  - Variantes `dark:` aplicadas al selector `Tipo de comercio` en `/business/registro`.
 
 ---
 
