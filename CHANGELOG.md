@@ -7,6 +7,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Changed
+- **Fase 3 claridad financiera en `/business/cuenta` y dark mode en `/business/registro`:**
+  - Reorganizados los KPIs en `src/app/business/cuenta/page.tsx` dando protagonismo al **Saldo pendiente** con su equivalente estimado en Bs. (según la tasa asignada del comercio) y moviendo `Total despachado` y `Total abonado` a una fila secundaria.
+  - Anclados los presupuestos en estado `COTIZADO` bajo la sección prioritaria **`Requiere tu aprobación`** arriba del historial de pedidos.
+  - Agregadas clases `dark:` al `<select>` de `Tipo de comercio` en `src/app/business/registro/page.tsx` para mantener contraste consistente en modo oscuro.
 - **Fase 2 catálogo de baja fricción en `/business` (`src/components/business/BusinessCatalogView.tsx`):**
   - Compactada la cabecera del catálogo integrando **`Repetir #N`** junto al buscador, eliminando el párrafo redundante y alineando los degradados laterales de categorías con `appbg` / `#090f1a`.
   - Reemplazado el texto estático de cantidad por `QtyInput` (`inputMode="numeric"`) en tarjetas y carrito para teclear cantidades B2B directamente (1–500).
