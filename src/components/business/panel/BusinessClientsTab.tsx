@@ -1,0 +1,824 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  CalendarClock,
+  Check,
+  Copy,
+  Link2,
+  MapPin,
+  MessageCircle,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import {
+  createB2BClientAction,
+  updateB2BClientBusinessTypeAction,
+  updateB2BClientRateAction,
+} from "@/app/business/panel/actions";
+import type { B2BPinTarget } from "@/components/business/BusinessGpsDispatch";
+import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
+import { Badge } from "@/components/ui/Badge";
+import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import {
+  B2B_RATE_OPTIONS,
+  getB2BRateMeta,
+  normalizeB2BRateType,
+  type B2BRateSnapshot,
+  type B2BRateType,
+} from "@/lib/b2bRates";
+import { stripGpsFromAddress } from "@/lib/geo";
+import { formatUsd } from "@/lib/pricing";
+import {
+  B2B_BUSINESS_TYPE_OPTIONS,
+  B2B_BUSINESS_TYPE_SHORT_LABELS,
+  normalizeB2BBusinessType,
+  type B2BBusinessType,
+  type B2BClient,
+  type B2BClientFollowup,
+  type B2BSupplier,
+} from "@/types/business";
+import {
+  buildBusinessRegisterUrl,
+  buildGeneralRegisterWhatsappUrl,
+  buildInviteWhatsappUrl,
+  normalizeText,
+} from "./panelShared";
+
+interface BusinessClientsTabProps {
+  supplier: B2BSupplier;
+  clients: B2BClient[];
+  clientBalances: Map<string, number>;
+  followupsByClientId: Map<string, B2BClientFollowup>;
+  rateSnapshot: B2BRateSnapshot;
+  appOrigin: string;
+  onOpenReminders: (clientId: string) => void;
+  onOpenPin: (target: B2BPinTarget) => void;
+  onOpenCreateOrder: (clientId: string) => void;
+}
+
+export function BusinessClientsTab({
+  supplier,
+  clients,
+  clientBalances,
+  followupsByClientId,
+  rateSnapshot,
+  appOrigin,
+  onOpenReminders,
+  onOpenPin,
+  onOpenCreateOrder,
+}: BusinessClientsTabProps) {
+  const router = useRouter();
+  const [clientQuery, setClientQuery] = useState("");
+  const [clientOnlyDebt, setClientOnlyDebt] = useState(false);
+
+  const [newClientOpen, setNewClientOpen] = useState(false);
+  const [cName, setCName] = useState("");
+  const [cBusinessType, setCBusinessType] = useState<B2BBusinessType>("general");
+  const [cRateType, setCRateType] = useState<B2BRateType>("USD");
+  const [cCustomRate, setCCustomRate] = useState("");
+  const [cContact, setCContact] = useState("");
+  const [cPhone, setCPhone] = useState("");
+  const [cRif, setCRif] = useState("");
+  const [cAddress, setCAddress] = useState("");
+  const [cZone, setCZone] = useState("");
+  const [cRequiresIva, setCRequiresIva] = useState(false);
+  const [cTermsDays, setCTermsDays] = useState("7");
+  const [clientBusy, setClientBusy] = useState(false);
+  const [clientError, setClientError] = useState<string | null>(null);
+
+  const [updatingClientTypeId, setUpdatingClientTypeId] = useState<string | null>(
+    null
+  );
+  const [updatingClientRateId, setUpdatingClientRateId] = useState<string | null>(
+    null
+  );
+  const [configClientId, setConfigClientId] = useState<string | null>(null);
+  const [configRateType, setConfigRateType] = useState<B2BRateType>("USD");
+  const [configCustomRate, setConfigCustomRate] = useState("");
+  const [configRateError, setConfigRateError] = useState<string | null>(null);
+
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  async function handleCopyRegisterLink(key: string, url: string) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      setCopiedKey(key);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      // Ignore clipboard failures silently
+    }
+  }
+
+  const generalRegisterUrl = buildBusinessRegisterUrl(appOrigin);
+  const generalShareWaUrl = buildGeneralRegisterWhatsappUrl(
+    generalRegisterUrl,
+    supplier.name
+  );
+
+  const debtClientsCount = useMemo(() => {
+    let count = 0;
+    for (const c of clients) {
+      if ((clientBalances.get(c.id) ?? 0) > 0) count++;
+    }
+    return count;
+  }, [clients, clientBalances]);
+
+  const filteredClients = useMemo(() => {
+    const q = normalizeText(clientQuery);
+    return clients.filter((c) => {
+      if (clientOnlyDebt && (clientBalances.get(c.id) ?? 0) <= 0) {
+        return false;
+      }
+      if (!q) return true;
+      const hay = normalizeText(
+        `${c.business_name} ${c.contact_name ?? ""} ${c.phone ?? ""} ${c.zone ?? ""} ${stripGpsFromAddress(c.address ?? "")}`
+      );
+      return hay.includes(q);
+    });
+  }, [clients, clientQuery, clientOnlyDebt, clientBalances]);
+
+  const configClient = useMemo(
+    () => clients.find((c) => c.id === configClientId) ?? null,
+    [clients, configClientId]
+  );
+
+  async function handleCreateClient(e: React.FormEvent) {
+    e.preventDefault();
+    if (clientBusy) return;
+    setClientError(null);
+    setClientBusy(true);
+
+    const parsedCustom = Number(cCustomRate);
+    const res = await createB2BClientAction({
+      supplierId: supplier.id,
+      businessName: cName,
+      contactName: cContact,
+      phone: cPhone,
+      rif: cRif,
+      address: cAddress,
+      zone: cZone,
+      businessType: cBusinessType,
+      preferredRateType: cRateType,
+      customRateBs:
+        cRateType === "CUSTOM" && Number.isFinite(parsedCustom) && parsedCustom > 0
+          ? parsedCustom
+          : null,
+      defaultRequiresIva: cRequiresIva,
+      paymentTermsDays: Number(cTermsDays || 7),
+    });
+
+    setClientBusy(false);
+    if (!res.ok) {
+      setClientError(res.error || "No se pudo crear el comercio.");
+      return;
+    }
+
+    setNewClientOpen(false);
+    setCName("");
+    setCBusinessType("general");
+    setCRateType("USD");
+    setCCustomRate("");
+    setCContact("");
+    setCPhone("");
+    setCRif("");
+    setCAddress("");
+    setCZone("");
+    router.refresh();
+  }
+
+  async function handleClientTypeChange(
+    clientId: string,
+    nextType: B2BBusinessType
+  ) {
+    setUpdatingClientTypeId(clientId);
+    await updateB2BClientBusinessTypeAction({
+      supplierId: supplier.id,
+      clientId,
+      businessType: nextType,
+    });
+    setUpdatingClientTypeId(null);
+    router.refresh();
+  }
+
+  async function handleClientRateChange(
+    clientId: string,
+    nextRate: B2BRateType,
+    customRateBs?: number | null
+  ) {
+    setConfigRateError(null);
+    setUpdatingClientRateId(clientId);
+    const res = await updateB2BClientRateAction({
+      supplierId: supplier.id,
+      clientId,
+      preferredRateType: nextRate,
+      customRateBs,
+    });
+    setUpdatingClientRateId(null);
+    if (!res.ok) {
+      setConfigRateError(res.error || "No se pudo guardar la tasa del comercio.");
+      return;
+    }
+    router.refresh();
+  }
+
+  function openClientConfig(client: B2BClient) {
+    setConfigClientId(client.id);
+    setConfigRateType(normalizeB2BRateType(client.preferred_rate_type));
+    setConfigCustomRate(
+      client.custom_rate_bs ? String(client.custom_rate_bs) : ""
+    );
+    setConfigRateError(null);
+  }
+
+  async function handleSaveConfigCustomRate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!configClient) return;
+    const parsed = Number(configCustomRate);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setConfigRateError("Ingresa una tasa personalizada válida mayor a 0.");
+      return;
+    }
+    await handleClientRateChange(configClient.id, "CUSTOM", parsed);
+  }
+
+  return (
+    <>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[190px] flex-1">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary"
+            />
+            <input
+              type="search"
+              value={clientQuery}
+              onChange={(e) => setClientQuery(e.target.value)}
+              placeholder="Buscar comercio, contacto o WhatsApp..."
+              aria-label="Buscar comercio"
+              className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-xs text-ocean placeholder:text-slate-400 focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+            />
+            {clientQuery && (
+              <button
+                type="button"
+                onClick={() => setClientQuery("")}
+                aria-label="Limpiar búsqueda de comercios"
+                className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-secondary hover:bg-slate-100 hover:text-ocean dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={clientOnlyDebt}
+              onClick={() => setClientOnlyDebt((prev) => !prev)}
+              className={`touch-manipulation inline-flex h-9 items-center gap-1 rounded-full border px-3 text-xs transition-colors ${
+                clientOnlyDebt
+                  ? "border-mint bg-mint font-bold text-ink"
+                  : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
+              }`}
+            >
+              <span>Con saldo</span>
+              {debtClientsCount > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    clientOnlyDebt
+                      ? "bg-ink/10 text-ink"
+                      : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                  }`}
+                >
+                  {debtClientsCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                handleCopyRegisterLink("general", generalRegisterUrl)
+              }
+              title="Copiar enlace de registro"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              {copiedKey === "general" ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="hidden sm:inline">Link copiado</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                  <span className="hidden sm:inline">Copiar link</span>
+                </>
+              )}
+            </button>
+
+            <a
+              href={generalShareWaUrl}
+              target="_blank"
+              rel="noreferrer"
+              title="Compartir link de registro por WhatsApp"
+              aria-label="Compartir link de registro por WhatsApp"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              <MessageCircle className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+            </a>
+
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setClientError(null);
+                setNewClientOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Nuevo comercio
+            </Button>
+          </div>
+        </div>
+
+        {clients.length === 0 ? (
+          <Card padding="md" className="text-center text-sm text-secondary">
+            Aún no hay comercios registrados. Crea el primero con el botón{" "}
+            <strong>Nuevo comercio</strong>.
+          </Card>
+        ) : filteredClients.length === 0 ? (
+          <Card padding="md" className="space-y-2.5 text-center text-sm text-secondary">
+            <p>No hay comercios que coincidan con los filtros actuales.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setClientQuery("");
+                setClientOnlyDebt(false);
+              }}
+              className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              Limpiar filtros
+            </button>
+          </Card>
+        ) : (
+          <div className="space-y-2.5">
+            {filteredClients.map((client) => {
+              const pending = clientBalances.get(client.id) ?? 0;
+              const hasAccount = Boolean(client.user_id);
+              const clientRegisterUrl = !hasAccount
+                ? buildBusinessRegisterUrl(appOrigin, client)
+                : null;
+              const inviteWaUrl = clientRegisterUrl
+                ? buildInviteWhatsappUrl(
+                    client,
+                    clientRegisterUrl,
+                    supplier.name
+                  )
+                : null;
+              const businessType = normalizeB2BBusinessType(client.business_type);
+              const rateType = normalizeB2BRateType(client.preferred_rate_type);
+              const rateMeta = getB2BRateMeta(rateType);
+              const rateLabel =
+                rateType === "CUSTOM" && client.custom_rate_bs
+                  ? `${rateMeta.shortLabel} (${Number(client.custom_rate_bs).toFixed(2)} Bs)`
+                  : rateMeta.shortLabel;
+              const activeFollowup = followupsByClientId.get(client.id);
+
+              return (
+                <Card key={client.id} padding="sm" className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="text-sm font-bold text-ocean dark:text-slate-100">
+                          {client.business_name}
+                        </h3>
+                        {hasAccount ? (
+                          <Badge variant="success">Cuenta activa</Badge>
+                        ) : (
+                          <Badge variant="neutral">Sin cuenta</Badge>
+                        )}
+                        {client.default_requires_iva && (
+                          <Badge variant="info">Pide IVA</Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-secondary">
+                        {client.contact_name ? `${client.contact_name} · ` : ""}
+                        {client.phone ?? "Sin teléfono"}
+                      </p>
+                      {client.address && (
+                        <p className="truncate text-[11px] text-secondary">
+                          {stripGpsFromAddress(client.address)}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-secondary">
+                        {B2B_BUSINESS_TYPE_SHORT_LABELS[businessType]} · Tasa:{" "}
+                        {rateLabel}
+                        {activeFollowup?.active
+                          ? ` · Seguimiento c/${activeFollowup.frequency_days}d`
+                          : ""}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 text-right">
+                      <p className="text-[10px] text-secondary">Saldo pendiente</p>
+                      <p
+                        className={`price text-sm font-extrabold ${
+                          pending > 0
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-emerald-600"
+                        }`}
+                      >
+                        {formatUsd(pending)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
+                    {!hasAccount && inviteWaUrl ? (
+                      <a
+                        href={inviteWaUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-mint px-2.5 text-xs font-bold text-ink hover:bg-mint-hover"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        Invitar
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenReminders(client.id)}
+                        title="Configurar seguimiento periódico por WhatsApp"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                        <span>
+                          {activeFollowup?.active
+                            ? `c/${activeFollowup.frequency_days}d`
+                            : "Seguimiento"}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => openClientConfig(client)}
+                      title="Configurar comercio"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                      <span>Ajustes</span>
+                    </button>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8"
+                      onClick={() => onOpenCreateOrder(client.id)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Pedido
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* MODAL: NUEVO COMERCIO */}
+      <BottomSheet
+        open={newClientOpen}
+        onClose={() => setNewClientOpen(false)}
+        title="Registrar comercio cliente"
+      >
+        <form onSubmit={handleCreateClient} className="space-y-2.5">
+          <input
+            type="text"
+            required
+            value={cName}
+            onChange={(e) => setCName(e.target.value)}
+            placeholder="Nombre del negocio / restaurante *"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          />
+          <select
+            aria-label="Tipo de comercio"
+            value={cBusinessType}
+            onChange={(e) =>
+              setCBusinessType(normalizeB2BBusinessType(e.target.value))
+            }
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
+            {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                Tipo: {opt.label}
+              </option>
+            ))}
+          </select>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={cContact}
+              onChange={(e) => setCContact(e.target.value)}
+              placeholder="Encargado / contacto"
+              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+            <input
+              type="tel"
+              value={cPhone}
+              onChange={(e) => setCPhone(e.target.value)}
+              placeholder="WhatsApp / Teléfono"
+              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={cRif}
+              onChange={(e) => setCRif(e.target.value)}
+              placeholder="RIF (opcional)"
+              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+            <input
+              type="number"
+              min="0"
+              value={cTermsDays}
+              onChange={(e) => setCTermsDays(e.target.value)}
+              placeholder="Días crédito (ej. 7)"
+              className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </div>
+          <input
+            type="text"
+            value={cAddress}
+            onChange={(e) => setCAddress(e.target.value)}
+            placeholder="Dirección de entrega"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          />
+          <BusinessRateSelector
+            value={cRateType}
+            onChange={setCRateType}
+            customRateBs={cCustomRate}
+            onCustomRateBsChange={setCCustomRate}
+            rateSnapshot={rateSnapshot}
+            label="Tasa predeterminada del comercio"
+            compact
+          />
+          <label className="flex items-center gap-2 text-xs text-ocean dark:text-slate-200">
+            <input
+              type="checkbox"
+              checked={cRequiresIva}
+              onChange={(e) => setCRequiresIva(e.target.checked)}
+              className="h-4 w-4 accent-mint"
+            />
+            Habitualmente pide Factura Fiscal (+16% IVA)
+          </label>
+          {clientError && (
+            <p className="text-xs font-medium text-red-600">{clientError}</p>
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            fullWidth
+            disabled={clientBusy}
+          >
+            {clientBusy ? "Guardando..." : "Guardar comercio"}
+          </Button>
+        </form>
+      </BottomSheet>
+
+      {/* MODAL: CONFIGURAR COMERCIO */}
+      <BottomSheet
+        open={Boolean(configClient)}
+        onClose={() => setConfigClientId(null)}
+        title={configClient?.business_name ?? "Configurar comercio"}
+        subtitle={
+          configClient
+            ? [configClient.contact_name, configClient.phone]
+                .filter(Boolean)
+                .join(" · ") || "Ajustes rápidos del comercio"
+            : undefined
+        }
+      >
+        {configClient &&
+          (() => {
+            const hasAccount = Boolean(configClient.user_id);
+            const configRegisterUrl = !hasAccount
+              ? buildBusinessRegisterUrl(appOrigin, configClient)
+              : null;
+            const configInviteWaUrl = configRegisterUrl
+              ? buildInviteWhatsappUrl(
+                  configClient,
+                  configRegisterUrl,
+                  supplier.name
+                )
+              : null;
+            const activeFollowup = followupsByClientId.get(configClient.id);
+
+            return (
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="config-client-type"
+                    className="block text-xs font-bold text-ocean dark:text-slate-100"
+                  >
+                    Tipo de comercio (catálogo recomendado)
+                  </label>
+                  <select
+                    id="config-client-type"
+                    disabled={updatingClientTypeId === configClient.id}
+                    value={normalizeB2BBusinessType(configClient.business_type)}
+                    onChange={(e) =>
+                      handleClientTypeChange(
+                        configClient.id,
+                        normalizeB2BBusinessType(e.target.value)
+                      )
+                    }
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean focus:border-mint focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-2">
+                  <label
+                    htmlFor="config-client-rate"
+                    className="block text-xs font-bold text-ocean dark:text-slate-100"
+                  >
+                    Tasa de cambio asignada
+                  </label>
+                  <select
+                    id="config-client-rate"
+                    disabled={updatingClientRateId === configClient.id}
+                    value={configRateType}
+                    onChange={(e) => {
+                      const nextRate = normalizeB2BRateType(e.target.value);
+                      setConfigRateType(nextRate);
+                      setConfigRateError(null);
+                      if (nextRate !== "CUSTOM") {
+                        void handleClientRateChange(configClient.id, nextRate);
+                      }
+                    }}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean focus:border-mint focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    {B2B_RATE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  {configRateType === "CUSTOM" && (
+                    <form
+                      onSubmit={handleSaveConfigCustomRate}
+                      className="flex items-center gap-2"
+                    >
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        required
+                        value={configCustomRate}
+                        onChange={(e) => setConfigCustomRate(e.target.value)}
+                        placeholder="Ej. 52.50 Bs/$"
+                        aria-label="Tasa personalizada en Bs"
+                        className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="sm"
+                        disabled={updatingClientRateId === configClient.id}
+                      >
+                        {updatingClientRateId === configClient.id
+                          ? "Guardando..."
+                          : "Guardar"}
+                      </Button>
+                    </form>
+                  )}
+
+                  {configRateError && (
+                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                      {configRateError}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-secondary">
+                    Acciones del comercio
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = configClient.id;
+                        setConfigClientId(null);
+                        onOpenReminders(targetId);
+                      }}
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                      <span>
+                        {activeFollowup?.active
+                          ? `Seguimiento c/${activeFollowup.frequency_days}d`
+                          : "Seguimiento WA"}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target: B2BPinTarget = {
+                          clientId: configClient.id,
+                          clientName: configClient.business_name,
+                          initialAddress: configClient.address ?? "",
+                        };
+                        setConfigClientId(null);
+                        onOpenPin(target);
+                      }}
+                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <MapPin className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                      <span>Fijar pin GPS</span>
+                    </button>
+                  </div>
+
+                  {!hasAccount && configRegisterUrl && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyRegisterLink(
+                            configClient.id,
+                            configRegisterUrl
+                          )
+                        }
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                      >
+                        {copiedKey === configClient.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Link copiado</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5 text-secondary" />
+                            <span>Copiar link</span>
+                          </>
+                        )}
+                      </button>
+
+                      {configInviteWaUrl && (
+                        <a
+                          href={configInviteWaUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-mint px-3 text-xs font-bold text-ink hover:bg-mint-hover"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          <span>Invitar WhatsApp</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+      </BottomSheet>
+    </>
+  );
+}

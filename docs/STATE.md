@@ -72,6 +72,8 @@
   - Jerarquía renovada en `/business/cuenta`: tarjeta principal destacando **Saldo pendiente** (con equivalente estimado en Bs. según la tasa asignada al comercio) y métricas secundarias (`Total despachado` / `Total abonado`) debajo.
   - Sección prioritaria **`Requiere tu aprobación`** anclada arriba del historial para presupuestos en estado `COTIZADO`.
   - Variantes `dark:` aplicadas al selector `Tipo de comercio` en `/business/registro`.
+- **Fase 4 modularización interna del Panel Proveedor (`src/components/business/panel/`):**
+  - Dividido `BusinessPanelClient.tsx` en módulos por pestaña (`panelShared.ts`, `BusinessOrdersTab.tsx`, `BusinessClientsTab.tsx`, `BusinessCatalogTab.tsx`, `BusinessSummaryTab.tsx`, `BusinessCreateOrderSheet.tsx`), manteniendo intactos los exports públicos y el comportamiento.
 
 ---
 
