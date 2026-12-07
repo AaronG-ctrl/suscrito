@@ -117,6 +117,15 @@ export type B2BPaymentStatus =
   | "PAGADO"
   | "ANULADO";
 
+export type B2BRateType =
+  | "USD"
+  | "EUR"
+  | "USDT"
+  | "AVG_USD_USDT"
+  | "AVG_EUR_USDT"
+  | "AVG_USD_EUR"
+  | "CUSTOM";
+
 export type B2BPaymentModality =
   | "INMEDIATO"
   | "CONTRA_ENTREGA"
@@ -221,6 +230,8 @@ export interface B2BClient {
   credit_limit_usd: number | null;
   payment_terms_days: number;
   business_type: B2BBusinessType;
+  preferred_rate_type: B2BRateType;
+  custom_rate_bs: number | null;
   notes: string | null;
   active: boolean;
   created_at: string;
@@ -243,6 +254,8 @@ export interface B2BOrder {
   total_usd: number;
   paid_usd: number;
   exchange_rate_bs: number | null;
+  exchange_rate_type: B2BRateType;
+  exchange_rate_label: string | null;
   delivery_address: string | null;
   delivery_pin: string;
   due_date: string | null;
@@ -286,6 +299,8 @@ export interface B2BClientPayment {
   amount_usd: number;
   amount_bs: number | null;
   exchange_rate_bs: number | null;
+  exchange_rate_type?: B2BRateType;
+  exchange_rate_label?: string | null;
   payment_method: B2BPaymentMethod;
   reference: string | null;
   proof_url: string | null;
@@ -320,6 +335,8 @@ export interface B2BWholesalerPayment {
   amount_usd: number;
   amount_bs: number | null;
   exchange_rate_bs: number | null;
+  exchange_rate_type?: B2BRateType;
+  exchange_rate_label?: string | null;
   payment_method: B2BPaymentMethod;
   reference: string | null;
   proof_url: string | null;

@@ -1,7 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getLiveBcvRate, type B2BRateCurrency } from "@/lib/bcv";
+import {
+  isValidB2BRateType,
+  resolveB2BRateValue,
+  type B2BRateSnapshot,
+  type B2BRateType,
+} from "@/lib/b2bRates";
+import { getB2BRateSnapshot, type B2BRateCurrency } from "@/lib/bcv";
 import { calculateB2BOrderTotals, getUserB2BContext } from "@/lib/business";
 import { addDaysToIsoDate, roundMoney, usdToBs } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -56,6 +62,79 @@ async function requireSupplierAccess(supplierId: string) {
   };
 }
 
+export async function updateB2BAdvancedRatesAction(payload: {
+  supplierId: string;
+  refreshApi?: boolean;
+  syncUsdtFromApi?: boolean;
+  tasaUsdt?: number;
+  tasaUsdtIsManual?: boolean;
+  customRateBs?: number | null;
+  showCatalogPrices?: boolean;
+}): Promise<{
+  ok: boolean;
+  snapshot?: B2BRateSnapshot;
+  error?: string;
+}> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const nowIso = new Date().toISOString();
+  const upserts: Array<{ key: string; value: string; updated_at: string }> = [];
+
+  if (typeof payload.tasaUsdtIsManual === "boolean") {
+    upserts.push({
+      key: "tasa_usdt_manual_override",
+      value: payload.tasaUsdtIsManual ? "true" : "false",
+      updated_at: nowIso,
+    });
+  }
+
+  if (
+    payload.tasaUsdtIsManual &&
+    payload.tasaUsdt !== undefined &&
+    Number.isFinite(Number(payload.tasaUsdt)) &&
+    Number(payload.tasaUsdt) > 0
+  ) {
+    upserts.push({
+      key: "tasa_usdt_bs",
+      value: Number(payload.tasaUsdt).toFixed(2),
+      updated_at: nowIso,
+    });
+  }
+
+  if (payload.customRateBs !== undefined) {
+    const val = Number(payload.customRateBs);
+    upserts.push({
+      key: "b2b_custom_rate_bs",
+      value: Number.isFinite(val) && val > 0 ? val.toFixed(2) : "",
+      updated_at: nowIso,
+    });
+  }
+
+  if (typeof payload.showCatalogPrices === "boolean") {
+    upserts.push({
+      key: "b2b_show_catalog_prices",
+      value: payload.showCatalogPrices ? "true" : "false",
+      updated_at: nowIso,
+    });
+  }
+
+  if (upserts.length > 0) {
+    const { error: cfgErr } = await access.admin
+      .from("system_config")
+      .upsert(upserts, { onConflict: "key" });
+    if (cfgErr) return { ok: false, error: cfgErr.message };
+  }
+
+  const snapshot = await getB2BRateSnapshot({
+    forceRefresh: Boolean(payload.refreshApi),
+    syncUsdtFromApi: Boolean(payload.syncUsdtFromApi),
+  });
+
+  revalidateAllBusinessRoutes();
+  return { ok: true, snapshot };
+}
+
 export async function updateB2BRateConfigAction(payload: {
   supplierId: string;
   rateMode: B2BRateCurrency;
@@ -85,7 +164,7 @@ export async function updateB2BRateConfigAction(payload: {
     return { ok: false, error: cfgErr.message };
   }
 
-  const bcv = await getLiveBcvRate({ forceRefresh: Boolean(payload.refreshNow) });
+  const bcv = await getB2BRateSnapshot({ forceRefresh: Boolean(payload.refreshNow) });
   revalidateAllBusinessRoutes();
 
   return {
@@ -147,7 +226,9 @@ export async function recordB2BClientPaymentAction(payload: {
   clientId: string;
   orderId?: string | null;
   amountUsd: number;
-  rateCurrency: B2BRateCurrency;
+  rateType?: B2BRateType;
+  rateCurrency?: B2BRateCurrency;
+  customRateBs?: number | null;
   paymentMethod: B2BPaymentMethod;
   reference?: string;
   notes?: string;
@@ -160,9 +241,29 @@ export async function recordB2BClientPaymentAction(payload: {
     return { ok: false, error: "Ingresa un monto en USD mayor a 0." };
   }
 
-  const bcv = await getLiveBcvRate();
-  const rateBs = payload.rateCurrency === "EUR" ? bcv.tasaBcvEur : bcv.tasaBcv;
-  const amountBs = usdToBs(amountUsd, rateBs);
+  const [{ data: clientRow }, snapshot] = await Promise.all([
+    access.admin
+      .from("b2b_clients")
+      .select("preferred_rate_type, custom_rate_bs")
+      .eq("id", payload.clientId)
+      .maybeSingle<Pick<B2BClient, "preferred_rate_type" | "custom_rate_bs">>(),
+    getB2BRateSnapshot(),
+  ]);
+
+  const chosenType: B2BRateType = isValidB2BRateType(payload.rateType)
+    ? payload.rateType
+    : payload.rateCurrency === "EUR" || payload.rateCurrency === "USD"
+    ? payload.rateCurrency
+    : isValidB2BRateType(clientRow?.preferred_rate_type)
+    ? clientRow.preferred_rate_type
+    : "USD";
+
+  const resolved = resolveB2BRateValue(
+    chosenType,
+    snapshot,
+    payload.customRateBs ?? clientRow?.custom_rate_bs
+  );
+  const amountBs = usdToBs(amountUsd, resolved.rateBs);
 
   const { error: payErr } = await access.admin
     .from("b2b_client_payments")
@@ -172,7 +273,9 @@ export async function recordB2BClientPaymentAction(payload: {
       order_id: payload.orderId || null,
       amount_usd: amountUsd,
       amount_bs: amountBs,
-      exchange_rate_bs: rateBs,
+      exchange_rate_bs: resolved.rateBs,
+      exchange_rate_type: resolved.rateType,
+      exchange_rate_label: resolved.shortLabel,
       payment_method: payload.paymentMethod,
       reference: payload.reference?.trim() || null,
       status: "VERIFICADO",
@@ -245,6 +348,8 @@ export async function createB2BClientAction(payload: {
   address?: string;
   zone?: string;
   businessType?: B2BBusinessType;
+  preferredRateType?: B2BRateType;
+  customRateBs?: number | null;
   defaultRequiresIva?: boolean;
   paymentTermsDays?: number;
 }): Promise<{ ok: boolean; client?: B2BClient; error?: string }> {
@@ -257,6 +362,14 @@ export async function createB2BClientAction(payload: {
   }
 
   const termsDays = Math.max(0, Math.round(Number(payload.paymentTermsDays ?? 7)));
+  const preferredRateType: B2BRateType = isValidB2BRateType(payload.preferredRateType)
+    ? payload.preferredRateType
+    : "USD";
+  const customRateVal = Number(payload.customRateBs);
+  const customRateBs =
+    preferredRateType === "CUSTOM" && Number.isFinite(customRateVal) && customRateVal > 0
+      ? Math.round(customRateVal * 100) / 100
+      : null;
 
   const { data: client, error } = await access.admin
     .from("b2b_clients")
@@ -269,6 +382,8 @@ export async function createB2BClientAction(payload: {
       address: payload.address?.trim() || null,
       zone: payload.zone?.trim() || null,
       business_type: normalizeB2BBusinessType(payload.businessType),
+      preferred_rate_type: preferredRateType,
+      custom_rate_bs: customRateBs,
       default_requires_iva: Boolean(payload.defaultRequiresIva),
       payment_terms_days: termsDays,
       active: true,
@@ -282,6 +397,39 @@ export async function createB2BClientAction(payload: {
 
   revalidateAllBusinessRoutes();
   return { ok: true, client };
+}
+
+export async function updateB2BClientRateAction(payload: {
+  supplierId: string;
+  clientId: string;
+  preferredRateType: B2BRateType;
+  customRateBs?: number | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const rateType: B2BRateType = isValidB2BRateType(payload.preferredRateType)
+    ? payload.preferredRateType
+    : "USD";
+  const customVal = Number(payload.customRateBs);
+  const customRateBs =
+    rateType === "CUSTOM" && Number.isFinite(customVal) && customVal > 0
+      ? Math.round(customVal * 100) / 100
+      : null;
+
+  const { error } = await access.admin
+    .from("b2b_clients")
+    .update({
+      preferred_rate_type: rateType,
+      custom_rate_bs: customRateBs,
+    })
+    .eq("id", payload.clientId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
 }
 
 export async function updateB2BClientBusinessTypeAction(payload: {
@@ -312,7 +460,9 @@ export async function createB2BOrderForClientAction(payload: {
   items: Array<{ productId: string; qty: number }>;
   includesIva: boolean;
   paymentModality: B2BPaymentModality;
-  rateCurrency: B2BRateCurrency;
+  rateType?: B2BRateType;
+  rateCurrency?: B2BRateCurrency;
+  customRateBs?: number | null;
   notes?: string;
 }): Promise<{ ok: boolean; orderNumber?: number; error?: string }> {
   const access = await requireSupplierAccess(payload.supplierId);
@@ -337,7 +487,7 @@ export async function createB2BOrderForClientAction(payload: {
     { data: client },
     { data: productRows },
     { data: costRows },
-    bcv,
+    rateSnapshot,
   ] = await Promise.all([
     access.admin
       .from("b2b_suppliers")
@@ -346,10 +496,15 @@ export async function createB2BOrderForClientAction(payload: {
       .maybeSingle<Pick<B2BSupplier, "id" | "default_iva_pct">>(),
     access.admin
       .from("b2b_clients")
-      .select("id, address, payment_terms_days")
+      .select("id, address, payment_terms_days, preferred_rate_type, custom_rate_bs")
       .eq("id", payload.clientId)
       .eq("supplier_id", payload.supplierId)
-      .maybeSingle<Pick<B2BClient, "id" | "address" | "payment_terms_days">>(),
+      .maybeSingle<
+        Pick<
+          B2BClient,
+          "id" | "address" | "payment_terms_days" | "preferred_rate_type" | "custom_rate_bs"
+        >
+      >(),
     access.admin
       .from("b2b_products")
       .select("id, name, presentation, sale_price_usd")
@@ -360,7 +515,7 @@ export async function createB2BOrderForClientAction(payload: {
       .select("product_id, cost_price_usd, default_wholesaler_id")
       .eq("supplier_id", payload.supplierId)
       .in("product_id", productIds),
-    getLiveBcvRate(),
+    getB2BRateSnapshot(),
   ]);
 
   if (!supplier || !client) {
@@ -416,7 +571,19 @@ export async function createB2BOrderForClientAction(payload: {
     ivaPct,
   });
 
-  const rateBs = payload.rateCurrency === "EUR" ? bcv.tasaBcvEur : bcv.tasaBcv;
+  const chosenRateType: B2BRateType = isValidB2BRateType(payload.rateType)
+    ? payload.rateType
+    : payload.rateCurrency === "EUR" || payload.rateCurrency === "USD"
+    ? payload.rateCurrency
+    : isValidB2BRateType(client.preferred_rate_type)
+    ? client.preferred_rate_type
+    : "USD";
+
+  const resolvedRate = resolveB2BRateValue(
+    chosenRateType,
+    rateSnapshot,
+    payload.customRateBs ?? client.custom_rate_bs
+  );
   const dueDate =
     payload.paymentModality === "CREDITO"
       ? addDaysToIsoDate(
@@ -441,7 +608,9 @@ export async function createB2BOrderForClientAction(payload: {
       iva_amount_usd: totals.iva_amount_usd,
       total_usd: totals.total_usd,
       paid_usd: 0,
-      exchange_rate_bs: rateBs,
+      exchange_rate_bs: resolvedRate.rateBs,
+      exchange_rate_type: resolvedRate.rateType,
+      exchange_rate_label: resolvedRate.shortLabel,
       delivery_address: client.address || null,
       due_date: dueDate,
       notes: payload.notes?.trim() || null,
@@ -695,7 +864,9 @@ export async function recordB2BWholesalerPaymentAction(payload: {
   wholesalerId: string;
   purchaseId?: string | null;
   amountUsd: number;
-  rateCurrency: B2BRateCurrency;
+  rateType?: B2BRateType;
+  rateCurrency?: B2BRateCurrency;
+  customRateBs?: number | null;
   paymentMethod: B2BPaymentMethod;
   reference?: string;
   notes?: string;
@@ -708,8 +879,14 @@ export async function recordB2BWholesalerPaymentAction(payload: {
     return { ok: false, error: "Selecciona un mayorista e ingresa un abono mayor a 0." };
   }
 
-  const bcv = await getLiveBcvRate();
-  const rateBs = payload.rateCurrency === "EUR" ? bcv.tasaBcvEur : bcv.tasaBcv;
+  const snapshot = await getB2BRateSnapshot();
+  const chosenType: B2BRateType = isValidB2BRateType(payload.rateType)
+    ? payload.rateType
+    : payload.rateCurrency === "EUR" || payload.rateCurrency === "USD"
+    ? payload.rateCurrency
+    : "USD";
+  const resolved = resolveB2BRateValue(chosenType, snapshot, payload.customRateBs);
+  const rateBs = resolved.rateBs;
   const amountBs = usdToBs(amountUsd, rateBs);
   const purchaseId = payload.purchaseId?.trim() || null;
 
@@ -1203,7 +1380,9 @@ export async function confirmB2BOrderQuoteAction(payload: {
   supplierId: string;
   orderId: string;
   includesIva: boolean;
-  rateCurrency: B2BRateCurrency;
+  rateType?: B2BRateType;
+  rateCurrency?: B2BRateCurrency;
+  customRateBs?: number | null;
   quoteNotes?: string;
   updateCatalogPrices?: boolean;
   items: Array<{
@@ -1219,20 +1398,22 @@ export async function confirmB2BOrderQuoteAction(payload: {
   ivaAmountUsd?: number;
   totalUsd?: number;
   exchangeRateBs?: number;
+  exchangeRateType?: B2BRateType;
+  exchangeRateLabel?: string;
   error?: string;
 }> {
   const access = await requireSupplierAccess(payload.supplierId);
   if (!access.ok) return { ok: false, error: access.error };
 
-  const [{ data: order }, { data: supplier }, { data: existingItems }, bcv] =
+  const [{ data: order }, { data: supplier }, { data: existingItems }, snapshot] =
     await Promise.all([
       access.admin
         .from("b2b_orders")
-        .select("id, order_number, delivery_status, iva_pct")
+        .select("id, order_number, client_id, delivery_status, iva_pct")
         .eq("id", payload.orderId)
         .eq("supplier_id", payload.supplierId)
         .maybeSingle<
-          Pick<B2BOrder, "id" | "order_number" | "delivery_status" | "iva_pct">
+          Pick<B2BOrder, "id" | "order_number" | "client_id" | "delivery_status" | "iva_pct">
         >(),
       access.admin
         .from("b2b_suppliers")
@@ -1243,7 +1424,7 @@ export async function confirmB2BOrderQuoteAction(payload: {
         .from("b2b_order_items")
         .select("id, product_id, qty")
         .eq("order_id", payload.orderId),
-      getLiveBcvRate(),
+      getB2BRateSnapshot(),
     ]);
 
   if (!order || !supplier) {
@@ -1387,7 +1568,13 @@ export async function confirmB2BOrderQuoteAction(payload: {
     ivaPct,
   });
 
-  const rateBs = payload.rateCurrency === "EUR" ? bcv.tasaBcvEur : bcv.tasaBcv;
+  const chosenType: B2BRateType = isValidB2BRateType(payload.rateType)
+    ? payload.rateType
+    : payload.rateCurrency === "EUR" || payload.rateCurrency === "USD"
+    ? payload.rateCurrency
+    : "USD";
+  const resolved = resolveB2BRateValue(chosenType, snapshot, payload.customRateBs);
+  const rateBs = resolved.rateBs;
   const nowIso = new Date().toISOString();
   const quoteNotes = payload.quoteNotes?.trim() || null;
 
@@ -1402,6 +1589,8 @@ export async function confirmB2BOrderQuoteAction(payload: {
       iva_amount_usd: totals.iva_amount_usd,
       total_usd: totals.total_usd,
       exchange_rate_bs: rateBs,
+      exchange_rate_type: resolved.rateType,
+      exchange_rate_label: resolved.shortLabel,
       quote_notes: quoteNotes,
       quoted_at: nowIso,
       updated_at: nowIso,
@@ -1422,5 +1611,7 @@ export async function confirmB2BOrderQuoteAction(payload: {
     ivaAmountUsd: totals.iva_amount_usd,
     totalUsd: totals.total_usd,
     exchangeRateBs: rateBs,
+    exchangeRateType: resolved.rateType,
+    exchangeRateLabel: resolved.shortLabel,
   };
 }

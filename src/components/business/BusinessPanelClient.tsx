@@ -18,8 +18,8 @@ import {
   Navigation,
   Package,
   Plus,
-  RefreshCw,
   Search,
+  SlidersHorizontal,
   Trash2,
   UserCog,
   ZoomIn,
@@ -30,10 +30,11 @@ import {
   createB2BProductAction,
   recordB2BClientPaymentAction,
   updateB2BClientBusinessTypeAction,
+  updateB2BClientRateAction,
   updateB2BOrderDeliveryStatusAction,
   updateB2BProductAction,
-  updateB2BRateConfigAction,
 } from "@/app/business/panel/actions";
+import { BusinessAdvancedRatesSheet } from "@/components/business/BusinessAdvancedRatesSheet";
 import { BusinessFinancesTab } from "@/components/business/BusinessFinancesTab";
 import {
   BusinessGpsDispatch,
@@ -42,6 +43,7 @@ import {
 } from "@/components/business/BusinessGpsDispatch";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
 import { BusinessQuoteEditorSheet } from "@/components/business/BusinessQuoteEditorSheet";
+import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
 import {
   BusinessRemindersSheet,
   type ReminderSheetTab,
@@ -58,8 +60,15 @@ import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import {
+  B2B_RATE_OPTIONS,
+  formatB2BAppliedRate,
+  normalizeB2BRateType,
+  resolveB2BRateValue,
+  type B2BRateSnapshot,
+  type B2BRateType,
+} from "@/lib/b2bRates";
 import { buildB2BQuoteWhatsappText } from "@/lib/b2bWhatsapp";
-import type { B2BRateCurrency } from "@/lib/bcv";
 import { parseGpsFromAddress, stripGpsFromAddress } from "@/lib/geo";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
@@ -103,7 +112,10 @@ const CATEGORIES = [
 ] as const;
 
 export interface PanelOrderRow extends B2BOrder {
-  client: Pick<B2BClient, "id" | "business_name" | "phone" | "address"> | null;
+  client: Pick<
+    B2BClient,
+    "id" | "business_name" | "phone" | "address" | "preferred_rate_type" | "custom_rate_bs"
+  > | null;
   items: B2BOrderItem[];
   payments: B2BClientPayment[];
 }
@@ -135,9 +147,7 @@ interface BusinessPanelClientProps {
   expenses: B2BExpense[];
   itemCosts: Array<{ order_id: string; line_cost_usd: number }>;
   kpis: PanelKpis;
-  tasaBcvUsd: number;
-  tasaBcvEur: number;
-  initialRateMode: B2BRateCurrency;
+  initialRateSnapshot: B2BRateSnapshot;
   teamMembers: TeamMemberRow[];
   currentUserId: string;
   canManageTeam: boolean;
@@ -284,9 +294,7 @@ export function BusinessPanelClient({
   expenses,
   itemCosts,
   kpis,
-  tasaBcvUsd,
-  tasaBcvEur,
-  initialRateMode,
+  initialRateSnapshot,
   teamMembers,
   currentUserId,
   canManageTeam,
@@ -330,10 +338,9 @@ export function BusinessPanelClient({
     };
   }, []);
   const [teamOpen, setTeamOpen] = useState(false);
-  const [rateMode, setRateMode] = useState<B2BRateCurrency>(initialRateMode);
-  const [liveUsd, setLiveUsd] = useState(tasaBcvUsd);
-  const [liveEur, setLiveEur] = useState(tasaBcvEur);
-  const [rateBusy, setRateBusy] = useState(false);
+  const [rateSnapshot, setRateSnapshot] =
+    useState<B2BRateSnapshot>(initialRateSnapshot);
+  const [advancedRatesOpen, setAdvancedRatesOpen] = useState(false);
 
   const [orderFilter, setOrderFilter] = useState<OrderFilter>("TODOS");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
@@ -342,7 +349,8 @@ export function BusinessPanelClient({
   // Payment modal state
   const [paymentOrder, setPaymentOrder] = useState<PanelOrderRow | null>(null);
   const [payAmountUsd, setPayAmountUsd] = useState("");
-  const [payCurrency, setPayCurrency] = useState<B2BRateCurrency>(initialRateMode);
+  const [payRateType, setPayRateType] = useState<B2BRateType>("USD");
+  const [payCustomRate, setPayCustomRate] = useState("");
   const [payMethod, setPayMethod] = useState<B2BPaymentMethod>("PAGO_MOVIL");
   const [payReference, setPayReference] = useState("");
   const [payNotes, setPayNotes] = useState("");
@@ -353,6 +361,8 @@ export function BusinessPanelClient({
   const [newClientOpen, setNewClientOpen] = useState(false);
   const [cName, setCName] = useState("");
   const [cBusinessType, setCBusinessType] = useState<B2BBusinessType>("general");
+  const [cRateType, setCRateType] = useState<B2BRateType>("USD");
+  const [cCustomRate, setCCustomRate] = useState("");
   const [cContact, setCContact] = useState("");
   const [cPhone, setCPhone] = useState("");
   const [cRif, setCRif] = useState("");
@@ -365,6 +375,9 @@ export function BusinessPanelClient({
   const [updatingClientTypeId, setUpdatingClientTypeId] = useState<string | null>(
     null
   );
+  const [updatingClientRateId, setUpdatingClientRateId] = useState<string | null>(
+    null
+  );
 
   // Create order for client modal state
   const [createOrderOpen, setCreateOrderOpen] = useState(false);
@@ -374,8 +387,8 @@ export function BusinessPanelClient({
   const [orderIva, setOrderIva] = useState(false);
   const [orderModality, setOrderModality] =
     useState<B2BPaymentModality>("CONTRA_ENTREGA");
-  const [orderCurrency, setOrderCurrency] =
-    useState<B2BRateCurrency>(initialRateMode);
+  const [orderRateType, setOrderRateType] = useState<B2BRateType>("USD");
+  const [orderCustomRate, setOrderCustomRate] = useState("");
   const [orderNotes, setOrderNotes] = useState("");
   const [createOrderBusy, setCreateOrderBusy] = useState(false);
   const [createOrderError, setCreateOrderError] = useState<string | null>(null);
@@ -679,7 +692,13 @@ export function BusinessPanelClient({
     const ivaPct = Number(supplier.default_iva_pct ?? 16);
     const iva = orderIva ? roundMoney(sub * (ivaPct / 100)) : 0;
     const total = roundMoney(sub + iva);
-    const rate = orderCurrency === "EUR" ? liveEur : liveUsd;
+    const parsedCustom = Number(orderCustomRate);
+    const resolved = resolveB2BRateValue(
+      orderRateType,
+      rateSnapshot,
+      Number.isFinite(parsedCustom) && parsedCustom > 0 ? parsedCustom : null
+    );
+    const rate = resolved.rateBs;
     return {
       itemsCount: orderDraftLines.length,
       totalUnits,
@@ -691,27 +710,9 @@ export function BusinessPanelClient({
       total,
       totalBs: usdToBs(total, rate),
       rate,
+      rateLabel: resolved.shortLabel,
     };
-  }, [orderDraftLines, orderIva, supplier.default_iva_pct, orderCurrency, liveEur, liveUsd]);
-
-  async function handleRateConfigChange(
-    nextMode: B2BRateCurrency,
-    refreshNow: boolean
-  ) {
-    setRateBusy(true);
-    setRateMode(nextMode);
-    const res = await updateB2BRateConfigAction({
-      supplierId: supplier.id,
-      rateMode: nextMode,
-      refreshNow,
-    });
-    setRateBusy(false);
-    if (res.ok) {
-      if (res.tasaBcv) setLiveUsd(res.tasaBcv);
-      if (res.tasaBcvEur) setLiveEur(res.tasaBcvEur);
-      router.refresh();
-    }
-  }
+  }, [orderDraftLines, orderIva, supplier.default_iva_pct, orderRateType, orderCustomRate, rateSnapshot]);
 
   async function handleOrderStatusChange(
     orderId: string,
@@ -732,9 +733,16 @@ export function BusinessPanelClient({
       0,
       roundMoney(Number(order.total_usd) - Number(order.paid_usd))
     );
+    const orderClient = clients.find((c) => c.id === order.client_id);
+    const initialRate = normalizeB2BRateType(
+      order.exchange_rate_type || orderClient?.preferred_rate_type || "USD"
+    );
     setPaymentOrder(order);
     setPayAmountUsd(balance > 0 ? balance.toFixed(2) : "");
-    setPayCurrency(rateMode);
+    setPayRateType(initialRate);
+    setPayCustomRate(
+      orderClient?.custom_rate_bs ? String(orderClient.custom_rate_bs) : ""
+    );
     setPayMethod("PAGO_MOVIL");
     setPayReference("");
     setPayNotes("");
@@ -747,12 +755,17 @@ export function BusinessPanelClient({
     setPayError(null);
     setPayBusy(true);
 
+    const parsedCustom = Number(payCustomRate);
     const res = await recordB2BClientPaymentAction({
       supplierId: supplier.id,
       clientId: paymentOrder.client_id,
       orderId: paymentOrder.id,
       amountUsd: Number(payAmountUsd),
-      rateCurrency: payCurrency,
+      rateType: payRateType,
+      customRateBs:
+        payRateType === "CUSTOM" && Number.isFinite(parsedCustom) && parsedCustom > 0
+          ? parsedCustom
+          : null,
       paymentMethod: payMethod,
       reference: payReference,
       notes: payNotes,
@@ -774,6 +787,7 @@ export function BusinessPanelClient({
     setClientError(null);
     setClientBusy(true);
 
+    const parsedCustom = Number(cCustomRate);
     const res = await createB2BClientAction({
       supplierId: supplier.id,
       businessName: cName,
@@ -783,6 +797,11 @@ export function BusinessPanelClient({
       address: cAddress,
       zone: cZone,
       businessType: cBusinessType,
+      preferredRateType: cRateType,
+      customRateBs:
+        cRateType === "CUSTOM" && Number.isFinite(parsedCustom) && parsedCustom > 0
+          ? parsedCustom
+          : null,
       defaultRequiresIva: cRequiresIva,
       paymentTermsDays: Number(cTermsDays || 7),
     });
@@ -796,6 +815,8 @@ export function BusinessPanelClient({
     setNewClientOpen(false);
     setCName("");
     setCBusinessType("general");
+    setCRateType("USD");
+    setCCustomRate("");
     setCContact("");
     setCPhone("");
     setCRif("");
@@ -818,13 +839,32 @@ export function BusinessPanelClient({
     router.refresh();
   }
 
+  async function handleClientRateChange(
+    clientId: string,
+    nextRate: B2BRateType
+  ) {
+    setUpdatingClientRateId(clientId);
+    await updateB2BClientRateAction({
+      supplierId: supplier.id,
+      clientId,
+      preferredRateType: nextRate,
+    });
+    setUpdatingClientRateId(null);
+    router.refresh();
+  }
+
   function openCreateOrderModal(preselectedClientId?: string) {
     const targetClient =
       clients.find((c) => c.id === preselectedClientId) ?? clients[0] ?? null;
     setOrderClientId(targetClient?.id ?? "");
     setOrderIva(Boolean(targetClient?.default_requires_iva));
     setOrderModality("CONTRA_ENTREGA");
-    setOrderCurrency(rateMode);
+    setOrderRateType(
+      normalizeB2BRateType(targetClient?.preferred_rate_type || "USD")
+    );
+    setOrderCustomRate(
+      targetClient?.custom_rate_bs ? String(targetClient.custom_rate_bs) : ""
+    );
     setOrderCart({});
     setOrderProdQuery("");
     setOrderNotes("");
@@ -847,13 +887,18 @@ export function BusinessPanelClient({
     setCreateOrderError(null);
     setCreateOrderBusy(true);
 
+    const parsedCustom = Number(orderCustomRate);
     const res = await createB2BOrderForClientAction({
       supplierId: supplier.id,
       clientId: orderClientId,
       items,
       includesIva: orderIva,
       paymentModality: orderModality,
-      rateCurrency: orderCurrency,
+      rateType: orderRateType,
+      customRateBs:
+        orderRateType === "CUSTOM" && Number.isFinite(parsedCustom) && parsedCustom > 0
+          ? parsedCustom
+          : null,
       notes: orderNotes,
     });
 
@@ -983,7 +1028,7 @@ export function BusinessPanelClient({
         onChange={handleFileSelected}
       />
 
-      {/* Cabecera minimalista + selector tasa BCV inline + Equipo */}
+      {/* Cabecera minimalista + Equipo (sin selector de tasas estorbando en el inicio) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h1 className="text-lg font-extrabold text-ocean sm:text-xl dark:text-slate-100">
@@ -1000,46 +1045,6 @@ export function BusinessPanelClient({
               <span className="hidden sm:inline">Equipo</span>
             </button>
           )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90">
-            <button
-              type="button"
-              disabled={rateBusy}
-              onClick={() => handleRateConfigChange("USD", false)}
-              className={`rounded-[10px] px-2 py-1 text-[11px] transition-colors ${
-                rateMode === "USD"
-                  ? "bg-mint font-bold text-ink shadow-sm"
-                  : "font-medium text-secondary dark:text-slate-300"
-              }`}
-            >
-              BCV $ {liveUsd.toFixed(2)}
-            </button>
-            <button
-              type="button"
-              disabled={rateBusy}
-              onClick={() => handleRateConfigChange("EUR", false)}
-              className={`rounded-[10px] px-2 py-1 text-[11px] transition-colors ${
-                rateMode === "EUR"
-                  ? "bg-mint font-bold text-ink shadow-sm"
-                  : "font-medium text-secondary dark:text-slate-300"
-              }`}
-            >
-              BCV € {liveEur.toFixed(2)}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            disabled={rateBusy}
-            onClick={() => handleRateConfigChange(rateMode, true)}
-            aria-label="Actualizar tasas BCV"
-            title="Actualizar tasas BCV"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-ocean hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${rateBusy ? "animate-spin" : ""}`} />
-          </button>
         </div>
       </div>
 
@@ -1196,8 +1201,8 @@ export function BusinessPanelClient({
                             ? `Factura +${Number(order.iva_pct).toFixed(0)}% IVA`
                             : "Nota de entrega"}{" "}
                           · {B2B_PAYMENT_MODALITY_LABELS[order.payment_modality]}
-                          {!isToQuote && order.exchange_rate_bs
-                            ? ` · Tasa Bs. ${Number(order.exchange_rate_bs).toFixed(2)}`
+                          {!isToQuote && formatB2BAppliedRate(order)
+                            ? ` · ${formatB2BAppliedRate(order)}`
                             : ""}
                         </p>
                       </div>
@@ -1508,24 +1513,45 @@ export function BusinessPanelClient({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
-                      <select
-                        aria-label={`Tipo de comercio para ${client.business_name}`}
-                        disabled={updatingClientTypeId === client.id}
-                        value={normalizeB2BBusinessType(client.business_type)}
-                        onChange={(e) =>
-                          handleClientTypeChange(
-                            client.id,
-                            normalizeB2BBusinessType(e.target.value)
-                          )
-                        }
-                        className="h-8 max-w-[175px] rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-ocean focus:border-mint focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                      >
-                        {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.shortLabel}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          aria-label={`Tipo de comercio para ${client.business_name}`}
+                          disabled={updatingClientTypeId === client.id}
+                          value={normalizeB2BBusinessType(client.business_type)}
+                          onChange={(e) =>
+                            handleClientTypeChange(
+                              client.id,
+                              normalizeB2BBusinessType(e.target.value)
+                            )
+                          }
+                          className="h-8 max-w-[165px] rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-ocean focus:border-mint focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        >
+                          {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.shortLabel}
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          aria-label={`Tasa asignada para ${client.business_name}`}
+                          disabled={updatingClientRateId === client.id}
+                          value={normalizeB2BRateType(client.preferred_rate_type)}
+                          onChange={(e) =>
+                            handleClientRateChange(
+                              client.id,
+                              normalizeB2BRateType(e.target.value)
+                            )
+                          }
+                          className="h-8 max-w-[155px] rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-ocean focus:border-mint focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        >
+                          {B2B_RATE_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              Tasa: {opt.shortLabel}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
                         {!hasAccount && clientRegisterUrl && (
@@ -1643,6 +1669,15 @@ export function BusinessPanelClient({
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              onClick={() => setAdvancedRatesOpen(true)}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+              Opciones de tasa
+            </button>
 
             <Button
               variant="primary"
@@ -1792,9 +1827,9 @@ export function BusinessPanelClient({
           wholesalerPayments={wholesalerPayments}
           expenses={expenses}
           itemCosts={itemCosts}
-          tasaBcvUsd={liveUsd}
-          tasaBcvEur={liveEur}
-          rateMode={rateMode}
+          tasaBcvUsd={rateSnapshot.tasaBcv}
+          tasaBcvEur={rateSnapshot.tasaBcvEur}
+          rateMode="USD"
         />
       )}
 
@@ -1869,65 +1904,48 @@ export function BusinessPanelClient({
       >
         {paymentOrder && (
           <form onSubmit={handleRecordPayment} className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-ocean dark:text-slate-200">
-                  Monto USD *
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  value={payAmountUsd}
-                  onChange={(e) => setPayAmountUsd(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-ocean dark:text-slate-200">
-                  Tasa BCV a usar
-                </label>
-                <div className="grid h-10 grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setPayCurrency("USD")}
-                    className={`rounded-lg text-xs ${
-                      payCurrency === "USD"
-                        ? "bg-mint font-bold text-ink"
-                        : "text-secondary dark:text-slate-300"
-                    }`}
-                  >
-                    BCV $
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPayCurrency("EUR")}
-                    className={`rounded-lg text-xs ${
-                      payCurrency === "EUR"
-                        ? "bg-mint font-bold text-ink"
-                        : "text-secondary dark:text-slate-300"
-                    }`}
-                  >
-                    BCV €
-                  </button>
-                </div>
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-ocean dark:text-slate-200">
+                Monto USD *
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                value={payAmountUsd}
+                onChange={(e) => setPayAmountUsd(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              />
             </div>
 
-            <p className="price rounded-xl bg-slate-50 px-3 py-2 text-xs text-secondary dark:bg-slate-900">
-              Equivalente en Bs.:{" "}
-              <strong className="text-ocean dark:text-slate-100">
-                {formatBs(
-                  usdToBs(
-                    Number(payAmountUsd || 0),
-                    payCurrency === "EUR" ? liveEur : liveUsd
-                  )
-                )}
-              </strong>{" "}
-              (tasa Bs. {(payCurrency === "EUR" ? liveEur : liveUsd).toFixed(2)})
-            </p>
+            <BusinessRateSelector
+              value={payRateType}
+              onChange={setPayRateType}
+              customRateBs={payCustomRate}
+              onCustomRateBsChange={setPayCustomRate}
+              rateSnapshot={rateSnapshot}
+              label="Tasa aplicada al abono"
+              compact
+            />
+
+            {(() => {
+              const parsedCustom = Number(payCustomRate);
+              const resolved = resolveB2BRateValue(
+                payRateType,
+                rateSnapshot,
+                Number.isFinite(parsedCustom) && parsedCustom > 0 ? parsedCustom : null
+              );
+              return (
+                <p className="price rounded-xl bg-slate-50 px-3 py-2 text-xs text-secondary dark:bg-slate-900">
+                  Equivalente en Bs.:{" "}
+                  <strong className="text-ocean dark:text-slate-100">
+                    {formatBs(usdToBs(Number(payAmountUsd || 0), resolved.rateBs))}
+                  </strong>{" "}
+                  ({resolved.shortLabel} · Bs. {resolved.rateBs.toFixed(2)})
+                </p>
+              );
+            })()}
 
             <div className="grid grid-cols-2 gap-2">
               <select
@@ -2041,6 +2059,15 @@ export function BusinessPanelClient({
             onChange={(e) => setCAddress(e.target.value)}
             placeholder="Dirección de entrega"
             className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          />
+          <BusinessRateSelector
+            value={cRateType}
+            onChange={setCRateType}
+            customRateBs={cCustomRate}
+            onCustomRateBsChange={setCCustomRate}
+            rateSnapshot={rateSnapshot}
+            label="Tasa predeterminada del comercio"
+            compact
           />
           <label className="flex items-center gap-2 text-xs text-ocean dark:text-slate-200">
             <input
@@ -2217,13 +2244,13 @@ export function BusinessPanelClient({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-2.5">
             <select
               value={orderModality}
               onChange={(e) =>
                 setOrderModality(e.target.value as B2BPaymentModality)
               }
-              className="h-9 rounded-xl border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             >
               {(
                 Object.keys(B2B_PAYMENT_MODALITY_LABELS) as B2BPaymentModality[]
@@ -2234,30 +2261,15 @@ export function BusinessPanelClient({
               ))}
             </select>
 
-            <div className="grid grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => setOrderCurrency("USD")}
-                className={`rounded-lg text-[11px] ${
-                  orderCurrency === "USD"
-                    ? "bg-mint font-bold text-ink"
-                    : "text-secondary dark:text-slate-300"
-                }`}
-              >
-                BCV $
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrderCurrency("EUR")}
-                className={`rounded-lg text-[11px] ${
-                  orderCurrency === "EUR"
-                    ? "bg-mint font-bold text-ink"
-                    : "text-secondary dark:text-slate-300"
-                }`}
-              >
-                BCV €
-              </button>
-            </div>
+            <BusinessRateSelector
+              value={orderRateType}
+              onChange={setOrderRateType}
+              customRateBs={orderCustomRate}
+              onCustomRateBsChange={setOrderCustomRate}
+              rateSnapshot={rateSnapshot}
+              label="Tasa del pedido"
+              compact
+            />
           </div>
 
           <BusinessIvaSummaryCard
@@ -2508,9 +2520,9 @@ export function BusinessPanelClient({
         onFollowupsChange={setFollowupList}
         initialTab={remindersInitialTab}
         preselectedClientId={remindersClientId}
-        tasaBcvUsd={liveUsd}
-        tasaBcvEur={liveEur}
-        rateMode={rateMode}
+        tasaBcvUsd={rateSnapshot.tasaBcv}
+        tasaBcvEur={rateSnapshot.tasaBcvEur}
+        rateMode="USD"
       />
 
       {canManageTeam && (
@@ -2530,11 +2542,20 @@ export function BusinessPanelClient({
         supplierName={supplier.name}
         products={products}
         ivaPct={Number(supplier.default_iva_pct ?? 16)}
-        tasaBcvUsd={liveUsd}
-        tasaBcvEur={liveEur}
-        defaultRateCurrency={rateMode}
+        rateSnapshot={rateSnapshot}
         onClose={() => setQuoteOrder(null)}
         onSaved={() => router.refresh()}
+      />
+
+      <BusinessAdvancedRatesSheet
+        open={advancedRatesOpen}
+        onClose={() => setAdvancedRatesOpen(false)}
+        supplierId={supplier.id}
+        snapshot={rateSnapshot}
+        onSnapshotUpdated={(next) => {
+          setRateSnapshot(next);
+          router.refresh();
+        }}
       />
 
       <ProductImageLightbox

@@ -8,6 +8,11 @@ import {
 } from "@/components/business/BusinessCatalogView";
 import { BusinessWhatsappHeaderButton } from "@/components/business/BusinessWhatsappChannels";
 import {
+  normalizeB2BRateType,
+  resolveB2BRateValue,
+} from "@/lib/b2bRates";
+import { getB2BRateSnapshot } from "@/lib/bcv";
+import {
   getDefaultB2BSupplier,
   getSupplierWhatsappChannels,
   getUserB2BContext,
@@ -33,11 +38,14 @@ export default async function BusinessHomePage({
   const supabase = await createClient();
 
   let products: B2BPublicProduct[] = [];
+  let catalogPricesById: Record<string, number> | null = null;
+  let catalogRate: { rateBs: number; shortLabel: string } | null = null;
   let lastOrder: B2BLastOrderSummary | null = null;
   let autoRepeatOrder: B2BAutoRepeatOrder | null = null;
   let pendingQuotesCount = 0;
 
   if (supplier) {
+    const rateSnapshot = await getB2BRateSnapshot();
     const { data: productRows } = await supabase
       .from("b2b_products")
       .select(
@@ -49,6 +57,27 @@ export default async function BusinessHomePage({
       .order("name", { ascending: true });
 
     products = (productRows ?? []) as B2BPublicProduct[];
+
+    if (rateSnapshot.showCatalogPrices) {
+      const { data: priceRows } = await supabase
+        .from("b2b_products")
+        .select("id, sale_price_usd")
+        .eq("supplier_id", supplier.id)
+        .eq("active", true);
+      catalogPricesById = {};
+      for (const row of priceRows ?? []) {
+        catalogPricesById[row.id] = Number(row.sale_price_usd || 0);
+      }
+      const clientRateType = normalizeB2BRateType(
+        context.clientProfile?.preferred_rate_type ?? "USD"
+      );
+      const resolved = resolveB2BRateValue(
+        clientRateType,
+        rateSnapshot,
+        context.clientProfile?.custom_rate_bs
+      );
+      catalogRate = { rateBs: resolved.rateBs, shortLabel: resolved.shortLabel };
+    }
 
     if (context.clientProfile) {
       const [{ data: latestOrder }, { count: quotedCount }] = await Promise.all([
@@ -212,6 +241,8 @@ export default async function BusinessHomePage({
         initialClientData={initialClientData}
         lastOrder={lastOrder}
         autoRepeatOrder={autoRepeatOrder}
+        catalogPricesById={catalogPricesById}
+        catalogRate={catalogRate}
       />
     </div>
   );
