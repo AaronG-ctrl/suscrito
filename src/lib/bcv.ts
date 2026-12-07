@@ -1,8 +1,10 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { B2BRateSnapshot } from "@/lib/b2bRates";
 
 const DOLAR_API_OFICIAL_URL = "https://ve.dolarapi.com/v1/dolares/oficial";
 const EURO_API_OFICIAL_URL = "https://ve.dolarapi.com/v1/euros/oficial";
+const DOLAR_API_PARALELO_URL = "https://ve.dolarapi.com/v1/dolares/paralelo";
 
 export type B2BRateCurrency = "USD" | "EUR";
 
@@ -127,6 +129,120 @@ export async function getLiveBcvRate(options?: {
     tasaBcv: finalUsd,
     tasaBcvEur: finalEur,
     updatedAt: upserts.length > 0 ? nowIso : usdRow?.updated_at ?? null,
+    syncedNow: upserts.length > 0,
+  };
+}
+
+export async function getB2BRateSnapshot(options?: {
+  forceRefresh?: boolean;
+  syncUsdtFromApi?: boolean;
+}): Promise<B2BRateSnapshot & { syncedNow: boolean }> {
+  const admin = createAdminClient();
+  const { data: rows } = await admin
+    .from("system_config")
+    .select("key, value, updated_at")
+    .in("key", [
+      "tasa_bcv_bs",
+      "tasa_bcv_eur_bs",
+      "tasa_usdt_bs",
+      "tasa_usdt_manual_override",
+      "b2b_custom_rate_bs",
+      "b2b_show_catalog_prices",
+    ]);
+
+  const byKey = new Map((rows ?? []).map((r) => [r.key, r]));
+  const usdRow = byKey.get("tasa_bcv_bs");
+  const eurRow = byKey.get("tasa_bcv_eur_bs");
+  const usdtRow = byKey.get("tasa_usdt_bs");
+  const usdtManualRow = byKey.get("tasa_usdt_manual_override");
+  const customRow = byKey.get("b2b_custom_rate_bs");
+  const showPricesRow = byKey.get("b2b_show_catalog_prices");
+
+  const currentUsd = Number(usdRow?.value);
+  const currentEur = Number(eurRow?.value);
+  const currentUsdt = Number(usdtRow?.value);
+  const currentCustom = Number(customRow?.value);
+
+  const hasValidUsd = Number.isFinite(currentUsd) && currentUsd > 60;
+  const hasValidEur = Number.isFinite(currentEur) && currentEur > 60;
+  const hasValidUsdt = Number.isFinite(currentUsdt) && currentUsdt > 60;
+  const isUsdtManual = usdtManualRow?.value === "true";
+
+  const todayCaracas = getCaracasDateString();
+  const usdDay = usdRow?.updated_at
+    ? getCaracasDateString(new Date(usdRow.updated_at))
+    : null;
+  const eurDay = eurRow?.updated_at
+    ? getCaracasDateString(new Date(eurRow.updated_at))
+    : null;
+  const usdtDay = usdtRow?.updated_at
+    ? getCaracasDateString(new Date(usdtRow.updated_at))
+    : null;
+
+  const needsBcvSync =
+    Boolean(options?.forceRefresh) ||
+    !hasValidUsd ||
+    !hasValidEur ||
+    usdDay !== todayCaracas ||
+    eurDay !== todayCaracas;
+
+  const needsUsdtSync =
+    Boolean(options?.syncUsdtFromApi) ||
+    (!isUsdtManual &&
+      (Boolean(options?.forceRefresh) ||
+        !hasValidUsdt ||
+        usdtDay !== todayCaracas));
+
+  const [freshUsd, freshEur, freshUsdt] = await Promise.all([
+    needsBcvSync ? fetchOfficialRate(DOLAR_API_OFICIAL_URL) : Promise.resolve(null),
+    needsBcvSync ? fetchOfficialRate(EURO_API_OFICIAL_URL) : Promise.resolve(null),
+    needsUsdtSync ? fetchOfficialRate(DOLAR_API_PARALELO_URL) : Promise.resolve(null),
+  ]);
+
+  const nowIso = new Date().toISOString();
+  const upserts: Array<{ key: string; value: string; updated_at: string }> = [];
+
+  if (freshUsd !== null) {
+    upserts.push({ key: "tasa_bcv_bs", value: freshUsd.toFixed(2), updated_at: nowIso });
+  }
+  if (freshEur !== null) {
+    upserts.push({ key: "tasa_bcv_eur_bs", value: freshEur.toFixed(2), updated_at: nowIso });
+  }
+  if (freshUsdt !== null) {
+    upserts.push({ key: "tasa_usdt_bs", value: freshUsdt.toFixed(2), updated_at: nowIso });
+    if (options?.syncUsdtFromApi && isUsdtManual) {
+      upserts.push({ key: "tasa_usdt_manual_override", value: "false", updated_at: nowIso });
+    }
+  }
+
+  if (upserts.length > 0) {
+    await admin.from("system_config").upsert(upserts, { onConflict: "key" });
+  }
+
+  const finalUsd =
+    freshUsd ?? (Number.isFinite(currentUsd) && currentUsd > 0 ? currentUsd : 50);
+  const finalEur =
+    freshEur ??
+    (Number.isFinite(currentEur) && currentEur > 0
+      ? currentEur
+      : Math.round(finalUsd * 1.08 * 100) / 100);
+  const finalUsdt =
+    freshUsdt ??
+    (Number.isFinite(currentUsdt) && currentUsdt > 0 ? currentUsdt : finalUsd);
+
+  return {
+    tasaBcv: finalUsd,
+    tasaBcvEur: finalEur,
+    tasaUsdt: finalUsdt,
+    tasaUsdtIsManual:
+      options?.syncUsdtFromApi && freshUsdt !== null ? false : isUsdtManual,
+    customRateBs:
+      Number.isFinite(currentCustom) && currentCustom > 0 ? currentCustom : null,
+    showCatalogPrices: showPricesRow?.value === "true",
+    updatedAt:
+      upserts.length > 0
+        ? nowIso
+        : usdRow?.updated_at ?? usdtRow?.updated_at ?? null,
     syncedNow: upserts.length > 0,
   };
 }

@@ -4,14 +4,20 @@ import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, MessageCircle, Minus, Plus, Trash2 } from "lucide-react";
 import { confirmB2BOrderQuoteAction } from "@/app/business/panel/actions";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
+import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
 import type {
   PanelOrderRow,
   PanelProductRow,
 } from "@/components/business/BusinessPanelClient";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
+import {
+  normalizeB2BRateType,
+  resolveB2BRateValue,
+  type B2BRateSnapshot,
+  type B2BRateType,
+} from "@/lib/b2bRates";
 import { buildB2BQuoteWhatsappText, buildB2BWhatsappUrl } from "@/lib/b2bWhatsapp";
-import type { B2BRateCurrency } from "@/lib/bcv";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 
 interface QuoteDraftLine {
@@ -30,6 +36,7 @@ interface SavedQuoteSummary {
   ivaAmountUsd: number;
   totalUsd: number;
   exchangeRateBs: number;
+  exchangeRateLabel: string;
   includesIva: boolean;
   quoteNotes: string;
   items: Array<{
@@ -47,9 +54,7 @@ interface BusinessQuoteEditorSheetProps {
   supplierName: string;
   products: PanelProductRow[];
   ivaPct: number;
-  tasaBcvUsd: number;
-  tasaBcvEur: number;
-  defaultRateCurrency: B2BRateCurrency;
+  rateSnapshot: B2BRateSnapshot;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -60,16 +65,14 @@ export function BusinessQuoteEditorSheet({
   supplierName,
   products,
   ivaPct,
-  tasaBcvUsd,
-  tasaBcvEur,
-  defaultRateCurrency,
+  rateSnapshot,
   onClose,
   onSaved,
 }: BusinessQuoteEditorSheetProps) {
   const [lines, setLines] = useState<QuoteDraftLine[]>([]);
   const [includesIva, setIncludesIva] = useState(false);
-  const [rateCurrency, setRateCurrency] =
-    useState<B2BRateCurrency>(defaultRateCurrency);
+  const [rateType, setRateType] = useState<B2BRateType>("USD");
+  const [customRateInput, setCustomRateInput] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
   const [updateCatalogPrices, setUpdateCatalogPrices] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -113,14 +116,30 @@ export function BusinessQuoteEditorSheet({
 
     setLines(initialLines);
     setIncludesIva(Boolean(order.includes_iva));
-    setRateCurrency(defaultRateCurrency);
+    const initialRateType = normalizeB2BRateType(
+      order.exchange_rate_type || order.client?.preferred_rate_type || "USD"
+    );
+    setRateType(initialRateType);
+    setCustomRateInput(
+      order.client?.custom_rate_bs
+        ? String(order.client.custom_rate_bs)
+        : initialRateType === "CUSTOM" && order.exchange_rate_bs
+        ? String(order.exchange_rate_bs)
+        : ""
+    );
     setQuoteNotes(order.quote_notes ?? "");
     setUpdateCatalogPrices(false);
     setError(null);
     setSavedSummary(null);
-  }, [order, productsById, defaultRateCurrency]);
+  }, [order, productsById]);
 
-  const activeRateBs = rateCurrency === "EUR" ? tasaBcvEur : tasaBcvUsd;
+  const parsedCustom = Number(customRateInput);
+  const resolvedRate = resolveB2BRateValue(
+    rateType,
+    rateSnapshot,
+    Number.isFinite(parsedCustom) && parsedCustom > 0 ? parsedCustom : null
+  );
+  const activeRateBs = resolvedRate.rateBs;
   const effectiveIvaPct = Number(order?.iva_pct ?? ivaPct ?? 16);
 
   const liveTotals = useMemo(() => {
@@ -187,7 +206,11 @@ export function BusinessQuoteEditorSheet({
       supplierId,
       orderId: order.id,
       includesIva,
-      rateCurrency,
+      rateType,
+      customRateBs:
+        rateType === "CUSTOM" && Number.isFinite(parsedCustom) && parsedCustom > 0
+          ? parsedCustom
+          : null,
       quoteNotes,
       updateCatalogPrices,
       items: lines.map((l) => ({
@@ -211,6 +234,7 @@ export function BusinessQuoteEditorSheet({
       ivaAmountUsd: res.ivaAmountUsd ?? liveTotals.ivaUsd,
       totalUsd: res.totalUsd ?? liveTotals.totalUsd,
       exchangeRateBs: res.exchangeRateBs ?? activeRateBs,
+      exchangeRateLabel: res.exchangeRateLabel ?? resolvedRate.shortLabel,
       includesIva,
       quoteNotes,
       items: keptLines.map((l) => {
@@ -288,6 +312,10 @@ export function BusinessQuoteEditorSheet({
               </strong>{" "}
               ({formatBs(usdToBs(savedSummary.totalUsd, savedSummary.exchangeRateBs))})
             </p>
+            <p className="mt-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              Tasa aplicada: {savedSummary.exchangeRateLabel} · Bs.{" "}
+              {savedSummary.exchangeRateBs.toFixed(2)}
+            </p>
             <p className="mt-1 text-[11px] text-secondary">
               El comercio ya puede verlo en su sección Mi Cuenta para aprobarlo o rechazarlo.
             </p>
@@ -321,35 +349,14 @@ export function BusinessQuoteEditorSheet({
           className="max-h-[74dvh] space-y-3.5 overflow-y-auto pr-0.5"
         >
           {/* Selector de tasa */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-ocean dark:text-slate-100">
-              Tasa del presupuesto
-            </span>
-            <div className="inline-flex rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90">
-              <button
-                type="button"
-                onClick={() => setRateCurrency("USD")}
-                className={`rounded-[10px] px-2.5 py-1 text-[11px] transition-colors ${
-                  rateCurrency === "USD"
-                    ? "bg-mint font-bold text-ink shadow-sm"
-                    : "font-medium text-secondary dark:text-slate-300"
-                }`}
-              >
-                BCV $ {tasaBcvUsd.toFixed(2)}
-              </button>
-              <button
-                type="button"
-                onClick={() => setRateCurrency("EUR")}
-                className={`rounded-[10px] px-2.5 py-1 text-[11px] transition-colors ${
-                  rateCurrency === "EUR"
-                    ? "bg-mint font-bold text-ink shadow-sm"
-                    : "font-medium text-secondary dark:text-slate-300"
-                }`}
-              >
-                BCV € {tasaBcvEur.toFixed(2)}
-              </button>
-            </div>
-          </div>
+          <BusinessRateSelector
+            value={rateType}
+            onChange={setRateType}
+            customRateBs={customRateInput}
+            onCustomRateBsChange={setCustomRateInput}
+            rateSnapshot={rateSnapshot}
+            label="Tasa del presupuesto"
+          />
 
           {/* Lista editable de productos */}
           <div className="space-y-2">

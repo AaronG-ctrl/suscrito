@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  getB2BRatePreference,
-  getLiveBcvRate,
-  type B2BRateCurrency,
-} from "@/lib/bcv";
+  isValidB2BRateType,
+  resolveB2BRateValue,
+  type B2BRateType,
+} from "@/lib/b2bRates";
+import { getB2BRateSnapshot } from "@/lib/bcv";
 import { getDefaultB2BSupplier } from "@/lib/business";
 import { addDaysToIsoDate, roundMoney } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -26,7 +27,8 @@ export interface CreateB2BOrderPayload {
   items: Array<{ productId: string; qty: number }>;
   includesIva: boolean;
   paymentModality: B2BPaymentModality;
-  rateCurrency?: B2BRateCurrency;
+  rateType?: B2BRateType;
+  rateCurrency?: "USD" | "EUR";
   businessName: string;
   contactName: string;
   phone: string;
@@ -149,7 +151,7 @@ export async function createB2BOrderAction(
       return { ok: false, error: "Proveedor no encontrado o inactivo." };
     }
 
-    const [{ data: productRows }, { data: costRows }, bcv, preferredCurrency] =
+    const [{ data: productRows }, { data: costRows }, rateSnapshot] =
       await Promise.all([
         admin
           .from("b2b_products")
@@ -162,16 +164,8 @@ export async function createB2BOrderAction(
           .select("product_id, cost_price_usd, default_wholesaler_id")
           .eq("supplier_id", supplier.id)
           .in("product_id", productIds),
-        getLiveBcvRate(),
-        getB2BRatePreference(),
+        getB2BRateSnapshot(),
       ]);
-
-    const selectedCurrency: B2BRateCurrency =
-      payload.rateCurrency === "EUR" || payload.rateCurrency === "USD"
-        ? payload.rateCurrency
-        : preferredCurrency;
-    const effectiveRateBs =
-      selectedCurrency === "EUR" ? bcv.tasaBcvEur : bcv.tasaBcv;
 
     const productsById = new Map<
       string,
@@ -316,6 +310,19 @@ export async function createB2BOrderAction(
     }
 
     const ivaPct = Number(supplier.default_iva_pct ?? 16);
+    const chosenRateType: B2BRateType = isValidB2BRateType(payload.rateType)
+      ? payload.rateType
+      : payload.rateCurrency === "EUR" || payload.rateCurrency === "USD"
+      ? payload.rateCurrency
+      : isValidB2BRateType(clientRecord.preferred_rate_type)
+      ? clientRecord.preferred_rate_type
+      : "USD";
+
+    const resolvedRate = resolveB2BRateValue(
+      chosenRateType,
+      rateSnapshot,
+      clientRecord.custom_rate_bs
+    );
 
     const { data: createdOrder, error: orderErr } = await admin
       .from("b2b_orders")
@@ -333,7 +340,9 @@ export async function createB2BOrderAction(
         iva_amount_usd: 0,
         total_usd: 0,
         paid_usd: 0,
-        exchange_rate_bs: effectiveRateBs,
+        exchange_rate_bs: resolvedRate.rateBs,
+        exchange_rate_type: resolvedRate.rateType,
+        exchange_rate_label: resolvedRate.shortLabel,
         delivery_address: deliveryAddress,
         due_date: null,
         notes,

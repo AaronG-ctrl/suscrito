@@ -21,6 +21,7 @@ import {
   getUserB2BContext,
 } from "@/lib/business";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
+import { formatB2BAppliedRate } from "@/lib/b2bRates";
 import { createClient } from "@/lib/supabase/server";
 import {
   B2B_DELIVERY_STATUS_META,
@@ -312,6 +313,9 @@ export default async function BusinessAccountPage() {
                             ? `Factura fiscal (+${Number(order.iva_pct).toFixed(0)}% IVA)`
                             : "Nota de entrega (sin IVA)"}{" "}
                           · {B2B_PAYMENT_MODALITY_LABELS[order.payment_modality]}
+                          {!isToQuote && formatB2BAppliedRate(order)
+                            ? ` · Tasa: ${formatB2BAppliedRate(order)}`
+                            : ""}
                         </p>
                       </div>
 

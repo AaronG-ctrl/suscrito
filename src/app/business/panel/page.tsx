@@ -8,7 +8,7 @@ import {
 } from "@/components/business/BusinessPanelClient";
 import type { TeamMemberRow } from "@/components/business/BusinessTeamSheet";
 import { Card } from "@/components/ui/Card";
-import { getB2BRatePreference, getLiveBcvRate } from "@/lib/bcv";
+import { getB2BRateSnapshot } from "@/lib/bcv";
 import {
   calculateB2BOrderBalanceUsd,
   getDefaultB2BSupplier,
@@ -87,8 +87,7 @@ export default async function BusinessPanelPage() {
     { data: followupRows },
     { data: userProfileRows },
     authUsersPage,
-    bcv,
-    rateMode,
+    rateSnapshot,
   ] = await Promise.all([
     admin
       .from("b2b_orders")
@@ -158,8 +157,7 @@ export default async function BusinessPanelPage() {
       .order("next_due_date", { ascending: true }),
     admin.from("users").select("id, full_name, phone"),
     admin.auth.admin.listUsers({ page: 1, perPage: 200 }),
-    getLiveBcvRate(),
-    getB2BRatePreference(),
+    getB2BRateSnapshot(),
   ]);
 
   const rawOrders = (orderRows ?? []) as B2BOrder[];
@@ -227,6 +225,8 @@ export default async function BusinessPanelPage() {
             business_name: cl.business_name,
             phone: cl.phone,
             address: cl.address,
+            preferred_rate_type: cl.preferred_rate_type ?? "USD",
+            custom_rate_bs: cl.custom_rate_bs ?? null,
           }
         : null,
       items: itemsByOrder.get(o.id) ?? [],
@@ -344,9 +344,7 @@ export default async function BusinessPanelPage() {
       expenses={expenses}
       itemCosts={itemCosts}
       kpis={kpis}
-      tasaBcvUsd={bcv.tasaBcv}
-      tasaBcvEur={bcv.tasaBcvEur}
-      initialRateMode={rateMode}
+      initialRateSnapshot={rateSnapshot}
       teamMembers={teamMembers}
       currentUserId={context.current?.userId ?? ""}
       canManageTeam={canManageTeam}

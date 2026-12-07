@@ -7,6 +7,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Added
+- **Suscrito Business (Tasas por cliente y Opciones avanzadas de tasa):**
+  - Migración SQL [`supabase/migrations/20261206_add_b2b_client_rates.sql`](./supabase/migrations/20261206_add_b2b_client_rates.sql) aplicada en Supabase: `preferred_rate_type` y `custom_rate_bs` en `b2b_clients`, más `exchange_rate_type` y `exchange_rate_label` en `b2b_orders` y `b2b_client_payments`.
+  - Creados [`src/lib/b2bRates.ts`](./src/lib/b2bRates.ts), [`src/components/business/BusinessRateSelector.tsx`](./src/components/business/BusinessRateSelector.tsx) y [`src/components/business/BusinessAdvancedRatesSheet.tsx`](./src/components/business/BusinessAdvancedRatesSheet.tsx) con soporte para BCV $, BCV €, USDT (Binance vía API pública con override manual), combinaciones promedio automáticas de 2 tasas (`BCV $ + USDT`, `BCV € + USDT`, `BCV $ + BCV €`), tasa personalizada fija y toggle opcional para mostrar precios en `/business`.
 - **Suscrito Business (Flujo de Presupuesto B2B: Precios Ocultos → Cotización → Aprobación del Cliente):**
   - Migración SQL [`supabase/migrations/20261206_add_b2b_quote_workflow.sql`](./supabase/migrations/20261206_add_b2b_quote_workflow.sql) aplicada en Supabase: estados `POR_COTIZAR` y `COTIZADO` en `b2b_orders_delivery_status_check` más columnas `quoted_at`, `client_approved_at`, `client_rejected_at` y `quote_notes`.
   - Creado [`src/components/business/BusinessQuoteEditorSheet.tsx`](./src/components/business/BusinessQuoteEditorSheet.tsx) y `confirmB2BOrderQuoteAction` (`src/app/business/panel/actions.ts`) para que Insumos Fasano cotice solicitudes en `/business/panel` con precios prellenados del catálogo, ajuste por ítem, costo/margen privado, actualización opcional del catálogo y aviso directo por WhatsApp.
@@ -14,6 +17,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Agregados `B2BPublicProduct`, `isB2BOrderBillable` (`src/types/business.ts`), `getSupplierWhatsappChannels` (`src/lib/business.ts`) y `buildB2BQuoteWhatsappText` (`src/lib/b2bWhatsapp.ts`).
 
 ### Changed
+- **Panel B2B limpio de tasas en cabecera (`src/components/business/BusinessPanelClient.tsx`, `src/components/business/BusinessQuoteEditorSheet.tsx`, `src/app/business/cuenta/page.tsx`):**
+  - Eliminado el selector de tasa BCV de la cabecera principal de `/business/panel`; la tasa se selecciona únicamente al cotizar, facturar, crear un pedido manual o registrar un abono, preseleccionando la tasa asignada al cliente.
+  - Mostrada la tasa exacta aplicada (`formatB2BAppliedRate`) en pedidos, cotizaciones y facturas tanto para Insumos Fasano (`/business/panel`) como para el cliente (`/business/cuenta`).
 - **Pantalla de bienvenida para cuentas Business (`src/app/page.tsx`, `src/components/landing/WelcomeFlow.tsx`, `src/lib/authRedirect.ts`):**
   - Extraído `resolveUserHomePath` en `src/lib/authRedirect.ts` para resolver la ruta de destino desde el servidor en `/` y en `GET /api/auth/home`.
   - Cuando el usuario abre Suscrito (`/`) con una cuenta o sesión Business (destino `/business*`), la pantalla de bienvenida muestra la etiqueta `Business` junto a `Suscrito` y cambia el eslogan a `"Negocio en modo piloto automático."` desde el primer render.

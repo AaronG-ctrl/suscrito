@@ -133,6 +133,8 @@ interface BusinessCatalogViewProps {
   initialClientData?: InitialB2BClientData | null;
   lastOrder?: B2BLastOrderSummary | null;
   autoRepeatOrder?: B2BAutoRepeatOrder | null;
+  catalogPricesById?: Record<string, number> | null;
+  catalogRate?: { rateBs: number; shortLabel: string } | null;
 }
 
 interface SubmittedOrderConfirmation {
@@ -155,6 +157,8 @@ export function BusinessCatalogView({
   initialClientData,
   lastOrder,
   autoRepeatOrder,
+  catalogPricesById,
+  catalogRate,
 }: BusinessCatalogViewProps) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
@@ -801,6 +805,17 @@ export function BusinessCatalogView({
                     {product.description && (
                       <p className="text-[11px] leading-snug text-secondary">
                         {product.description}
+                      </p>
+                    )}
+
+                    {catalogPricesById && catalogRate && catalogPricesById[product.id] > 0 && (
+                      <p className="price text-xs font-extrabold text-ocean dark:text-mint">
+                        ${catalogPricesById[product.id].toFixed(2)}{" "}
+                        <span className="font-semibold text-secondary dark:text-slate-400">
+                          · Bs.{" "}
+                          {(catalogPricesById[product.id] * catalogRate.rateBs).toFixed(2)}{" "}
+                          ({catalogRate.shortLabel})
+                        </span>
                       </p>
                     )}
                   </div>
