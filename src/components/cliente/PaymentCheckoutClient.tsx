@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Minus,
   Plus,
@@ -91,6 +92,7 @@ export function PaymentCheckoutClient({
 
   const [bottlesQty, setBottlesQty] = useState<number>(initialBottles);
   const [syncState, setSyncState] = useState<"idle" | "saving" | "saved">("idle");
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
   const isFirstRender = useRef(true);
 
   const [paymentTab, setPaymentTab] = useState<"pago_movil" | "binance">("pago_movil");
@@ -354,32 +356,25 @@ export function PaymentCheckoutClient({
             </div>
           )}
 
-          <div className="flex justify-between gap-3">
-            <span className="text-secondary">
-              Agua + envases ({bottlesQty} botellones 20L
-              {inferredContainers > 0 ? ` + ${inferredContainers} envases nuevos` : ""})
-            </span>
-            <span className="price font-semibold text-ocean transition-all">
-              {formatUsd(liveTotals.subtotal_products_usd)}
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-secondary">Servicio de entrega en puerta</span>
-            <span className="price font-semibold text-ocean transition-all">
-              {formatUsd(liveTotals.shopper_fee_usd)}
-            </span>
-          </div>
-          <div className="flex justify-between gap-3">
-            <span className="text-secondary">Plataforma, código PIN y control de envases</span>
-            <span className="price font-semibold text-ocean transition-all">
-              {formatUsd(liveTotals.platform_fee_usd)}
-            </span>
-          </div>
-
-          <div className="flex items-baseline justify-between border-t border-dashed border-slate-200 pt-3">
-            <span className="font-bold text-ocean">Total a pagar</span>
+          <div className="flex items-baseline justify-between pt-1">
+            <div>
+              <span className="font-bold text-ocean dark:text-slate-100">Total a pagar</span>
+              <button
+                type="button"
+                onClick={() => setBreakdownOpen((prev) => !prev)}
+                aria-expanded={breakdownOpen}
+                className="mt-1 flex items-center gap-1 text-xs font-semibold text-secondary transition-colors hover:text-ocean dark:text-slate-400 dark:hover:text-slate-200"
+              >
+                <span>{breakdownOpen ? "Ocultar desglose" : "Ver desglose"}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    breakdownOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </div>
             <div className="text-right">
-              <p className="price text-2xl font-extrabold text-ocean">
+              <p className="price text-2xl font-extrabold text-ocean dark:text-slate-100">
                 {formatUsd(amountUsd)}
               </p>
               <p className="price text-sm font-bold text-mint-hover">
@@ -387,6 +382,28 @@ export function PaymentCheckoutClient({
               </p>
             </div>
           </div>
+
+          {breakdownOpen && (
+            <div className="space-y-2 border-t border-dashed border-slate-200 pt-3 dark:border-slate-800">
+              <div className="flex justify-between gap-3">
+                <span className="text-secondary dark:text-slate-300">
+                  Botellones 20 L ({bottlesQty}
+                  {inferredContainers > 0 ? ` + ${inferredContainers} envases` : ""})
+                </span>
+                <span className="price font-semibold text-ocean transition-all dark:text-slate-100">
+                  {formatUsd(liveTotals.subtotal_products_usd)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-secondary dark:text-slate-300">
+                  Llevarlos hasta tu puerta
+                </span>
+                <span className="price font-semibold text-ocean transition-all dark:text-slate-100">
+                  {formatUsd(liveTotals.shopper_fee_usd + liveTotals.platform_fee_usd)}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       </Card>
 
