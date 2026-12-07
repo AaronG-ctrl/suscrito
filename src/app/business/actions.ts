@@ -35,6 +35,7 @@ export interface CreateB2BOrderPayload {
   phone: string;
   rif?: string;
   deliveryAddress: string;
+  scheduledDeliveryDate?: string | null;
   notes?: string;
 }
 
@@ -335,6 +336,12 @@ export async function createB2BOrderAction(
       clientRecord.custom_rate_bs
     );
 
+    const scheduledDeliveryDate =
+      payload.scheduledDeliveryDate &&
+      /^\d{4}-\d{2}-\d{2}$/.test(payload.scheduledDeliveryDate.trim())
+        ? payload.scheduledDeliveryDate.trim()
+        : getCaracasTodayIso();
+
     const { data: createdOrder, error: orderErr } = await admin
       .from("b2b_orders")
       .insert({
@@ -355,6 +362,7 @@ export async function createB2BOrderAction(
         exchange_rate_type: resolvedRate.rateType,
         exchange_rate_label: resolvedRate.shortLabel,
         delivery_address: deliveryAddress,
+        scheduled_delivery_date: scheduledDeliveryDate,
         due_date: null,
         notes,
       })

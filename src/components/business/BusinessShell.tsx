@@ -33,7 +33,7 @@ interface SupplierNavItem {
 }
 
 const SUPPLIER_NAV_ITEMS: SupplierNavItem[] = [
-  { tabKey: "pedidos", label: "Pedidos", icon: ClipboardList },
+  { tabKey: "pedidos", label: "Actividad", icon: ClipboardList },
   { tabKey: "comercios", label: "Comercios", icon: Users },
   { tabKey: "catalogo", label: "Catálogo", icon: Package },
   { tabKey: "finanzas", label: "Finanzas", icon: TrendingUp },

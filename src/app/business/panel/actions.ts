@@ -614,6 +614,7 @@ export async function createB2BOrderForClientAction(payload: {
   includesIva: boolean;
   paymentModality: B2BPaymentModality;
   creditDays?: number;
+  scheduledDeliveryDate?: string | null;
   rateType?: B2BRateType;
   rateCurrency?: B2BRateCurrency;
   customRateBs?: number | null;
@@ -753,6 +754,12 @@ export async function createB2BOrderForClientAction(payload: {
       ? addDaysToIsoDate(getCaracasTodayIso(), creditDays)
       : null;
 
+  const scheduledDeliveryDate =
+    payload.scheduledDeliveryDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(payload.scheduledDeliveryDate.trim())
+      ? payload.scheduledDeliveryDate.trim()
+      : getCaracasTodayIso();
+
   const { data: createdOrder, error: orderErr } = await access.admin
     .from("b2b_orders")
     .insert({
@@ -773,6 +780,7 @@ export async function createB2BOrderForClientAction(payload: {
       exchange_rate_type: resolvedRate.rateType,
       exchange_rate_label: resolvedRate.shortLabel,
       delivery_address: client.address || null,
+      scheduled_delivery_date: scheduledDeliveryDate,
       credit_days: creditDays,
       due_date: dueDate,
       notes: payload.notes?.trim() || null,
@@ -1543,6 +1551,7 @@ export async function confirmB2BOrderQuoteAction(payload: {
   orderId: string;
   includesIva: boolean;
   creditDays?: number;
+  scheduledDeliveryDate?: string | null;
   rateType?: B2BRateType;
   rateCurrency?: B2BRateCurrency;
   customRateBs?: number | null;
@@ -1757,6 +1766,12 @@ export async function confirmB2BOrderQuoteAction(payload: {
       ? addDaysToIsoDate(getCaracasTodayIso(), creditDays)
       : null;
 
+  const scheduledDeliveryDate =
+    payload.scheduledDeliveryDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(payload.scheduledDeliveryDate.trim())
+      ? payload.scheduledDeliveryDate.trim()
+      : undefined;
+
   const { error: orderUpdErr } = await access.admin
     .from("b2b_orders")
     .update({
@@ -1770,6 +1785,9 @@ export async function confirmB2BOrderQuoteAction(payload: {
       exchange_rate_bs: rateBs,
       exchange_rate_type: resolved.rateType,
       exchange_rate_label: resolved.shortLabel,
+      ...(scheduledDeliveryDate
+        ? { scheduled_delivery_date: scheduledDeliveryDate }
+        : {}),
       credit_days: creditDays,
       due_date: dueDate,
       quote_notes: quoteNotes,

@@ -323,12 +323,15 @@ export function BusinessPanelClient({
           supplier={supplier}
           orders={orders}
           clients={clients}
+          products={products}
+          followups={followupList}
           rateSnapshot={rateSnapshot}
           appOrigin={appOrigin}
           remindersAlertCount={remindersAlertCount}
           gpsStartingId={gpsStartingId}
-          onOpenReminders={() => openRemindersSheet("seguimientos", null)}
-          onOpenCreateOrder={() => openCreateOrderModal()}
+          onOpenReminders={(tab = "seguimientos", clientId = null) =>
+            openRemindersSheet(tab, clientId)
+          }
           onOpenQuote={(order) => setQuoteOrder(order)}
           onStartGps={handleStartGpsForOrder}
         />

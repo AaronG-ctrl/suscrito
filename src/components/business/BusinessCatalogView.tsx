@@ -28,6 +28,8 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { createB2BOrderAction } from "@/app/business/actions";
+import { BusinessDeliveryDateSelector } from "@/components/business/BusinessDeliveryDateSelector";
+import { getCaracasTodayIso } from "@/lib/b2bFollowups";
 import { stripGpsFromAddress } from "@/lib/geo";
 import {
   BusinessWhatsappChannelButtons,
@@ -248,6 +250,9 @@ export function BusinessCatalogView({
   const [rif, setRif] = useState(initialClientData?.rif ?? "");
   const [deliveryAddress, setDeliveryAddress] = useState(
     initialClientData?.address ?? ""
+  );
+  const [scheduledDeliveryDate, setScheduledDeliveryDate] = useState(() =>
+    getCaracasTodayIso()
   );
   const [notes, setNotes] = useState("");
   const [editingClientDetails, setEditingClientDetails] = useState<boolean>(
@@ -561,6 +566,7 @@ export function BusinessCatalogView({
       phone,
       rif,
       deliveryAddress,
+      scheduledDeliveryDate,
       notes,
     });
 
@@ -1264,6 +1270,11 @@ export function BusinessCatalogView({
                     />
                   </>
                 )}
+
+                <BusinessDeliveryDateSelector
+                  value={scheduledDeliveryDate}
+                  onChange={setScheduledDeliveryDate}
+                />
 
                 <input
                   type="text"
