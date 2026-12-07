@@ -26,6 +26,7 @@ import { normalizeText, type PanelProductRow } from "./panelShared";
 interface BusinessCreateOrderSheetProps {
   open: boolean;
   preselectedClientId?: string;
+  lockedClient?: boolean;
   supplier: B2BSupplier;
   clients: B2BClient[];
   products: PanelProductRow[];
@@ -37,6 +38,7 @@ interface BusinessCreateOrderSheetProps {
 export function BusinessCreateOrderSheet({
   open,
   preselectedClientId,
+  lockedClient = false,
   supplier,
   clients,
   products,
@@ -188,41 +190,62 @@ export function BusinessCreateOrderSheet({
     onCreated();
   }
 
+  const lockedTargetClient = useMemo(
+    () =>
+      lockedClient && preselectedClientId
+        ? clients.find((c) => c.id === preselectedClientId) ?? null
+        : null,
+    [lockedClient, preselectedClientId, clients]
+  );
+
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="Crear pedido para comercio"
+      title={
+        lockedTargetClient
+          ? `Crear pedido · ${lockedTargetClient.business_name}`
+          : "Crear pedido para comercio"
+      }
     >
       <form
         onSubmit={handleCreateOrderForClient}
         className="max-h-[74dvh] space-y-3 overflow-y-auto pr-0.5"
       >
-        <select
-          value={orderClientId}
-          onChange={(e) => {
-            const id = e.target.value;
-            setOrderClientId(id);
-            const cl = clients.find((c) => c.id === id);
-            if (cl) {
-              setOrderIva(Boolean(cl.default_requires_iva));
-              setOrderCreditDays(Math.max(1, Number(cl.payment_terms_days || 14)));
-              setOrderRateType(
-                normalizeB2BRateType(cl.preferred_rate_type || "USD")
-              );
-              setOrderCustomRate(
-                cl.custom_rate_bs ? String(cl.custom_rate_bs) : ""
-              );
-            }
-          }}
-          className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-        >
-          {clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.business_name}
-            </option>
-          ))}
-        </select>
+        {lockedTargetClient ? (
+          <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+            <span className="text-secondary">Pedido para:</span>
+            <span className="font-bold text-ocean dark:text-slate-100">
+              {lockedTargetClient.business_name}
+            </span>
+          </div>
+        ) : (
+          <select
+            value={orderClientId}
+            onChange={(e) => {
+              const id = e.target.value;
+              setOrderClientId(id);
+              const cl = clients.find((c) => c.id === id);
+              if (cl) {
+                setOrderIva(Boolean(cl.default_requires_iva));
+                setOrderCreditDays(Math.max(1, Number(cl.payment_terms_days || 14)));
+                setOrderRateType(
+                  normalizeB2BRateType(cl.preferred_rate_type || "USD")
+                );
+                setOrderCustomRate(
+                  cl.custom_rate_bs ? String(cl.custom_rate_bs) : ""
+                );
+              }
+            }}
+            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          >
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.business_name}
+              </option>
+            ))}
+          </select>
+        )}
 
         <input
           type="search"

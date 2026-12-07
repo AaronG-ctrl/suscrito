@@ -137,6 +137,7 @@ export function BusinessPanelClient({
   const [createOrderClientId, setCreateOrderClientId] = useState<
     string | undefined
   >(undefined);
+  const [createOrderLockedClient, setCreateOrderLockedClient] = useState(false);
 
   const [followupList, setFollowupList] =
     useState<B2BClientFollowup[]>(followups);
@@ -188,8 +189,12 @@ export function BusinessPanelClient({
     setRemindersOpen(true);
   }
 
-  function openCreateOrderModal(preselectedClientId?: string) {
+  function openCreateOrderModal(
+    preselectedClientId?: string,
+    lockClient = false
+  ) {
     setCreateOrderClientId(preselectedClientId);
+    setCreateOrderLockedClient(lockClient);
     setCreateOrderOpen(true);
   }
 
@@ -333,15 +338,21 @@ export function BusinessPanelClient({
         <BusinessClientsTab
           supplier={supplier}
           clients={clients}
+          orders={orders}
           clientBalances={clientBalances}
           followupsByClientId={followupsByClientId}
           rateSnapshot={rateSnapshot}
           appOrigin={appOrigin}
+          gpsStartingId={gpsStartingId}
           onOpenReminders={(clientId) =>
             openRemindersSheet("seguimientos", clientId)
           }
           onOpenPin={(target) => setPinTarget(target)}
-          onOpenCreateOrder={(clientId) => openCreateOrderModal(clientId)}
+          onOpenCreateOrder={(clientId, lockClient) =>
+            openCreateOrderModal(clientId, lockClient)
+          }
+          onOpenQuote={(order) => setQuoteOrder(order)}
+          onStartGps={handleStartGpsForOrder}
         />
       )}
 
@@ -374,6 +385,7 @@ export function BusinessPanelClient({
       <BusinessCreateOrderSheet
         open={createOrderOpen}
         preselectedClientId={createOrderClientId}
+        lockedClient={createOrderLockedClient}
         supplier={supplier}
         clients={clients}
         products={products}
@@ -381,7 +393,9 @@ export function BusinessPanelClient({
         onClose={() => setCreateOrderOpen(false)}
         onCreated={() => {
           setCreateOrderOpen(false);
-          selectTab("pedidos");
+          if (!createOrderLockedClient) {
+            selectTab("pedidos");
+          }
           router.refresh();
         }}
       />

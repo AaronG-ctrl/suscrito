@@ -264,75 +264,207 @@ export async function recordB2BClientPaymentAction(payload: {
     snapshot,
     payload.customRateBs ?? clientRow?.custom_rate_bs
   );
-  const amountBs = usdToBs(amountUsd, resolved.rateBs);
-
-  const { error: payErr } = await access.admin
-    .from("b2b_client_payments")
-    .insert({
-      supplier_id: payload.supplierId,
-      client_id: payload.clientId,
-      order_id: payload.orderId || null,
-      amount_usd: amountUsd,
-      amount_bs: amountBs,
-      exchange_rate_bs: resolved.rateBs,
-      exchange_rate_type: resolved.rateType,
-      exchange_rate_label: resolved.shortLabel,
-      payment_method: payload.paymentMethod,
-      reference: payload.reference?.trim() || null,
-      status: "VERIFICADO",
-      paid_at: new Date().toISOString(),
-      recorded_by_user_id: access.userId,
-      notes: payload.notes?.trim() || null,
-    });
-
-  if (payErr) {
-    return { ok: false, error: payErr.message };
-  }
+  const nowIso = new Date().toISOString();
+  const cleanRef = payload.reference?.trim() || null;
+  const cleanNotes = payload.notes?.trim() || null;
 
   if (payload.orderId) {
-    const [{ data: orderRow }, { data: verifiedPayments }] = await Promise.all([
-      access.admin
-        .from("b2b_orders")
-        .select("id, total_usd")
-        .eq("id", payload.orderId)
-        .eq("supplier_id", payload.supplierId)
-        .maybeSingle<{ id: string; total_usd: number }>(),
-      access.admin
-        .from("b2b_client_payments")
-        .select("amount_usd")
-        .eq("order_id", payload.orderId)
-        .eq("status", "VERIFICADO"),
-    ]);
+    const { data: orderRow } = await access.admin
+      .from("b2b_orders")
+      .select("id, order_number, total_usd, paid_usd, delivery_status, payment_status")
+      .eq("id", payload.orderId)
+      .eq("supplier_id", payload.supplierId)
+      .eq("client_id", payload.clientId)
+      .maybeSingle<{
+        id: string;
+        order_number: number;
+        total_usd: number;
+        paid_usd: number;
+        delivery_status: B2BDeliveryStatus;
+        payment_status: B2BPaymentStatus;
+      }>();
 
-    if (orderRow) {
-      const totalPaidUsd = roundMoney(
-        (verifiedPayments ?? []).reduce(
-          (acc, p) => acc + Number(p.amount_usd || 0),
-          0
-        )
-      );
-      const totalUsd = roundMoney(Number(orderRow.total_usd || 0));
+    if (!orderRow) {
+      return { ok: false, error: "Factura no encontrada para este comercio." };
+    }
 
-      let nextStatus: B2BPaymentStatus = "POR_COBRAR";
-      if (totalPaidUsd >= totalUsd - 0.01 && totalUsd > 0) {
-        nextStatus = "PAGADO";
-      } else if (totalPaidUsd > 0) {
-        nextStatus = "ABONADO";
-      }
+    const currentBalance = Math.max(
+      0,
+      roundMoney(Number(orderRow.total_usd || 0) - Number(orderRow.paid_usd || 0))
+    );
+    if (currentBalance <= 0.009) {
+      return { ok: false, error: "Esta factura ya está pagada." };
+    }
+    if (amountUsd > currentBalance + 0.01) {
+      return {
+        ok: false,
+        error: `El abono no puede superar el saldo pendiente de la factura ($${currentBalance.toFixed(2)}).`,
+      };
+    }
 
-      const { error: updErr } = await access.admin
-        .from("b2b_orders")
-        .update({
-          paid_usd: totalPaidUsd,
-          payment_status: nextStatus,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", payload.orderId)
-        .eq("supplier_id", payload.supplierId);
+    const appliedUsd = Math.min(amountUsd, currentBalance);
+    const { error: payErr } = await access.admin
+      .from("b2b_client_payments")
+      .insert({
+        supplier_id: payload.supplierId,
+        client_id: payload.clientId,
+        order_id: payload.orderId,
+        amount_usd: appliedUsd,
+        amount_bs: usdToBs(appliedUsd, resolved.rateBs),
+        exchange_rate_bs: resolved.rateBs,
+        exchange_rate_type: resolved.rateType,
+        exchange_rate_label: resolved.shortLabel,
+        payment_method: payload.paymentMethod,
+        reference: cleanRef,
+        status: "VERIFICADO",
+        paid_at: nowIso,
+        recorded_by_user_id: access.userId,
+        notes: cleanNotes,
+      });
 
-      if (updErr) {
-        return { ok: false, error: updErr.message };
-      }
+    if (payErr) {
+      return { ok: false, error: payErr.message };
+    }
+
+    const nextPaidUsd = roundMoney(Number(orderRow.paid_usd || 0) + appliedUsd);
+    const totalUsd = roundMoney(Number(orderRow.total_usd || 0));
+    const nextStatus: B2BPaymentStatus =
+      nextPaidUsd >= totalUsd - 0.01 && totalUsd > 0 ? "PAGADO" : "ABONADO";
+
+    const { error: updErr } = await access.admin
+      .from("b2b_orders")
+      .update({
+        paid_usd: nextPaidUsd,
+        payment_status: nextStatus,
+        updated_at: nowIso,
+      })
+      .eq("id", orderRow.id)
+      .eq("supplier_id", payload.supplierId);
+
+    if (updErr) {
+      return { ok: false, error: updErr.message };
+    }
+
+    revalidateAllBusinessRoutes();
+    return { ok: true };
+  }
+
+  // FIFO allocation (oldest invoice first, capped at total pending balance)
+  const { data: candidateOrders, error: openErr } = await access.admin
+    .from("b2b_orders")
+    .select("id, order_number, total_usd, paid_usd, delivery_status, payment_status")
+    .eq("supplier_id", payload.supplierId)
+    .eq("client_id", payload.clientId)
+    .not("delivery_status", "in", "(POR_COTIZAR,COTIZADO,CANCELADO)")
+    .neq("payment_status", "ANULADO")
+    .order("order_number", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (openErr) {
+    return { ok: false, error: openErr.message };
+  }
+
+  const openOrders = (candidateOrders ?? [])
+    .map((o) => ({
+      id: o.id as string,
+      orderNumber: Number(o.order_number),
+      totalUsd: roundMoney(Number(o.total_usd || 0)),
+      paidUsd: roundMoney(Number(o.paid_usd || 0)),
+      balanceUsd: Math.max(
+        0,
+        roundMoney(Number(o.total_usd || 0) - Number(o.paid_usd || 0))
+      ),
+    }))
+    .filter((o) => o.balanceUsd > 0.009);
+
+  const totalPendingUsd = roundMoney(
+    openOrders.reduce((acc, o) => acc + o.balanceUsd, 0)
+  );
+
+  if (totalPendingUsd <= 0.009) {
+    return {
+      ok: false,
+      error: "Este comercio no tiene facturas pendientes por cobrar.",
+    };
+  }
+
+  if (amountUsd > totalPendingUsd + 0.01) {
+    return {
+      ok: false,
+      error: `El abono no puede superar el saldo pendiente total ($${totalPendingUsd.toFixed(2)}).`,
+    };
+  }
+
+  let remainingUsd = Math.min(amountUsd, totalPendingUsd);
+  const allocations: Array<{
+    orderId: string;
+    orderNumber: number;
+    applyUsd: number;
+    nextPaidUsd: number;
+    nextStatus: B2BPaymentStatus;
+  }> = [];
+
+  for (const ord of openOrders) {
+    if (remainingUsd <= 0.009) break;
+    const applyUsd = roundMoney(Math.min(remainingUsd, ord.balanceUsd));
+    if (applyUsd <= 0) continue;
+
+    const nextPaidUsd = roundMoney(ord.paidUsd + applyUsd);
+    const nextStatus: B2BPaymentStatus =
+      nextPaidUsd >= ord.totalUsd - 0.01 ? "PAGADO" : "ABONADO";
+
+    allocations.push({
+      orderId: ord.id,
+      orderNumber: ord.orderNumber,
+      applyUsd,
+      nextPaidUsd,
+      nextStatus,
+    });
+    remainingUsd = roundMoney(remainingUsd - applyUsd);
+  }
+
+  const paymentRows = allocations.map((a) => ({
+    supplier_id: payload.supplierId,
+    client_id: payload.clientId,
+    order_id: a.orderId,
+    amount_usd: a.applyUsd,
+    amount_bs: usdToBs(a.applyUsd, resolved.rateBs),
+    exchange_rate_bs: resolved.rateBs,
+    exchange_rate_type: resolved.rateType,
+    exchange_rate_label: resolved.shortLabel,
+    payment_method: payload.paymentMethod,
+    reference: cleanRef,
+    status: "VERIFICADO" as const,
+    paid_at: nowIso,
+    recorded_by_user_id: access.userId,
+    notes:
+      cleanNotes ||
+      (allocations.length > 1
+        ? `Abono $${amountUsd.toFixed(2)} aplicado por antigüedad`
+        : "Aplicado por antigüedad"),
+  }));
+
+  const { error: batchPayErr } = await access.admin
+    .from("b2b_client_payments")
+    .insert(paymentRows);
+
+  if (batchPayErr) {
+    return { ok: false, error: batchPayErr.message };
+  }
+
+  for (const a of allocations) {
+    const { error: updErr } = await access.admin
+      .from("b2b_orders")
+      .update({
+        paid_usd: a.nextPaidUsd,
+        payment_status: a.nextStatus,
+        updated_at: nowIso,
+      })
+      .eq("id", a.orderId)
+      .eq("supplier_id", payload.supplierId);
+
+    if (updErr) {
+      return { ok: false, error: updErr.message };
     }
   }
 

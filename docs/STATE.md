@@ -87,6 +87,10 @@
   - Migración `20261206_add_b2b_client_magic_links.sql` aplicada en Supabase: `b2b_clients.access_token` único autogenerado (`16` bytes aleatorios en hex).
   - Ruta [`/business/acceso/[token]`](../../src/app/business/acceso/%5Btoken%5D/route.ts) + [`src/lib/b2bMagicSession.ts`](../../src/lib/b2bMagicSession.ts) que valida el token, emite cookie `HttpOnly` firmada (90 días, revocable al regenerar el token) y redirige directo a `/business` o `/business/cuenta` sin pantallas ni avisos de inicio de sesión.
   - El botón **Invitar** y **Configurar comercio** en `BusinessClientsTab.tsx` envían el enlace directo del comercio por WhatsApp (llamado simplemente *"enlace"*) con opción de copiarlo o regenerarlo; y **Mis datos** en `/business/cuenta` conserva de forma discreta la opción para crear acceso con correo y contraseña (`upgradeMagicClientToAccountAction`).
+- **Abonos por antigüedad (FIFO) + vista de facturas por comercio (`feat/b2b-fifo-payments-and-client-detail`):**
+  - Cargado en `b2b_client_payments` el abono histórico de **Chill Sushi (\$500,00 del 25/11/2026)** distribuido en `#006` (\$71), `#007` (\$251) y `#008` (\$178).
+  - `recordB2BClientPaymentAction` soporta abono general por antigüedad (FIFO, limitado al saldo pendiente total) además de abono a una factura específica.
+  - Nuevos [`BusinessClientPaymentSheet.tsx`](../../src/components/business/panel/BusinessClientPaymentSheet.tsx) (con vista previa FIFO en vivo) y [`BusinessClientDetailView.tsx`](../../src/components/business/panel/BusinessClientDetailView.tsx) al tocar un comercio en `Comercios` (muestra sus facturas, acciones de entrega/GPS/cotización/abono y botón `Crear pedido` con el comercio preseleccionado y bloqueado en `BusinessCreateOrderSheet.tsx`).
 
 ---
 

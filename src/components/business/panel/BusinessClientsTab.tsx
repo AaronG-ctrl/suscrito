@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import {
   CalendarClock,
   Check,
+  ChevronRight,
   Copy,
+  CreditCard,
   Link2,
   MapPin,
   MessageCircle,
@@ -51,30 +53,41 @@ import {
   buildGeneralRegisterWhatsappUrl,
   buildInviteWhatsappUrl,
   normalizeText,
+  type PanelOrderRow,
 } from "./panelShared";
+import { BusinessClientDetailView } from "./BusinessClientDetailView";
+import { BusinessClientPaymentSheet } from "./BusinessClientPaymentSheet";
 
 interface BusinessClientsTabProps {
   supplier: B2BSupplier;
   clients: B2BClient[];
+  orders: PanelOrderRow[];
   clientBalances: Map<string, number>;
   followupsByClientId: Map<string, B2BClientFollowup>;
   rateSnapshot: B2BRateSnapshot;
   appOrigin: string;
+  gpsStartingId: string | null;
   onOpenReminders: (clientId: string) => void;
   onOpenPin: (target: B2BPinTarget) => void;
-  onOpenCreateOrder: (clientId: string) => void;
+  onOpenCreateOrder: (clientId: string, lockClient?: boolean) => void;
+  onOpenQuote: (order: PanelOrderRow) => void;
+  onStartGps: (order: PanelOrderRow) => void;
 }
 
 export function BusinessClientsTab({
   supplier,
   clients,
+  orders,
   clientBalances,
   followupsByClientId,
   rateSnapshot,
   appOrigin,
+  gpsStartingId,
   onOpenReminders,
   onOpenPin,
   onOpenCreateOrder,
+  onOpenQuote,
+  onStartGps,
 }: BusinessClientsTabProps) {
   const router = useRouter();
   const [clientQuery, setClientQuery] = useState("");
@@ -91,9 +104,14 @@ export function BusinessClientsTab({
   const [cAddress, setCAddress] = useState("");
   const [cZone, setCZone] = useState("");
   const [cRequiresIva, setCRequiresIva] = useState(false);
-  const [cTermsDays, setCTermsDays] = useState("7");
+  const [cTermsDays, setCTermsDays] = useState("14");
   const [clientBusy, setClientBusy] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const [paymentSheet, setPaymentSheet] = useState<{
+    clientId: string;
+    orderId?: string | null;
+  } | null>(null);
 
   const [updatingClientTypeId, setUpdatingClientTypeId] = useState<string | null>(
     null
@@ -273,8 +291,54 @@ export function BusinessClientsTab({
     await handleClientRateChange(configClient.id, "CUSTOM", parsed);
   }
 
+  const selectedClient = useMemo(
+    () =>
+      selectedClientId
+        ? clients.find((c) => c.id === selectedClientId) ?? null
+        : null,
+    [clients, selectedClientId]
+  );
+
+  const ordersByClientId = useMemo(() => {
+    const map = new Map<string, PanelOrderRow[]>();
+    for (const o of orders) {
+      const list = map.get(o.client_id) ?? [];
+      list.push(o);
+      map.set(o.client_id, list);
+    }
+    return map;
+  }, [orders]);
+
+  const paymentTargetClient = useMemo(
+    () =>
+      paymentSheet
+        ? clients.find((c) => c.id === paymentSheet.clientId) ?? null
+        : null,
+    [clients, paymentSheet]
+  );
+
   return (
     <>
+      {selectedClient ? (
+        <BusinessClientDetailView
+          supplier={supplier}
+          client={selectedClient}
+          clientOrders={ordersByClientId.get(selectedClient.id) ?? []}
+          pendingUsd={clientBalances.get(selectedClient.id) ?? 0}
+          followup={followupsByClientId.get(selectedClient.id)}
+          appOrigin={appOrigin}
+          gpsStartingId={gpsStartingId}
+          onBack={() => setSelectedClientId(null)}
+          onOpenPayment={(orderId) =>
+            setPaymentSheet({ clientId: selectedClient.id, orderId: orderId ?? null })
+          }
+          onOpenCreateOrder={() => onOpenCreateOrder(selectedClient.id, true)}
+          onOpenConfig={() => openClientConfig(selectedClient)}
+          onOpenReminders={() => onOpenReminders(selectedClient.id)}
+          onOpenQuote={onOpenQuote}
+          onStartGps={onStartGps}
+        />
+      ) : (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[190px] flex-1">
@@ -414,7 +478,11 @@ export function BusinessClientsTab({
 
               return (
                 <Card key={client.id} padding="sm" className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedClientId(client.id)}
+                    className="flex w-full items-start justify-between gap-3 text-left transition-opacity hover:opacity-85"
+                  >
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <h3 className="text-sm font-bold text-ocean dark:text-slate-100">
@@ -447,21 +515,24 @@ export function BusinessClientsTab({
                       </p>
                     </div>
 
-                    <div className="shrink-0 text-right">
-                      <p className="text-[10px] text-secondary">Saldo pendiente</p>
-                      <p
-                        className={`price text-sm font-extrabold ${
-                          pending > 0
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-emerald-600"
-                        }`}
-                      >
-                        {formatUsd(pending)}
-                      </p>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="text-right">
+                        <p className="text-[10px] text-secondary">Saldo pendiente</p>
+                        <p
+                          className={`price text-sm font-extrabold ${
+                            pending > 0
+                              ? "text-amber-600 dark:text-amber-400"
+                              : "text-emerald-600"
+                          }`}
+                        >
+                          {formatUsd(pending)}
+                        </p>
+                      </div>
+                      <ChevronRight className="h-4 w-4 text-secondary" />
                     </div>
-                  </div>
+                  </button>
 
-                  <div className="flex items-center justify-end gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
                     {!hasAccount && inviteWaUrl ? (
                       <a
                         href={inviteWaUrl}
@@ -488,6 +559,20 @@ export function BusinessClientsTab({
                       </button>
                     )}
 
+                    {pending > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPaymentSheet({ clientId: client.id, orderId: null })
+                        }
+                        title="Registrar abono por antigüedad o factura"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/30"
+                      >
+                        <CreditCard className="h-3.5 w-3.5" />
+                        <span>Abono</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => openClientConfig(client)}
@@ -502,7 +587,7 @@ export function BusinessClientsTab({
                       variant="outline"
                       size="sm"
                       className="h-8"
-                      onClick={() => onOpenCreateOrder(client.id)}
+                      onClick={() => onOpenCreateOrder(client.id, true)}
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Pedido
@@ -514,6 +599,25 @@ export function BusinessClientsTab({
           </div>
         )}
       </div>
+      )}
+
+      <BusinessClientPaymentSheet
+        open={Boolean(paymentTargetClient)}
+        supplierId={supplier.id}
+        client={paymentTargetClient}
+        clientOrders={
+          paymentTargetClient
+            ? ordersByClientId.get(paymentTargetClient.id) ?? []
+            : []
+        }
+        initialOrderId={paymentSheet?.orderId ?? null}
+        rateSnapshot={rateSnapshot}
+        onClose={() => setPaymentSheet(null)}
+        onSaved={() => {
+          setPaymentSheet(null);
+          router.refresh();
+        }}
+      />
 
       {/* MODAL: NUEVO COMERCIO */}
       <BottomSheet
