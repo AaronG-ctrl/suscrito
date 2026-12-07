@@ -2,10 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  BellRing,
   CalendarClock,
   CheckCircle2,
-  Clock,
   DollarSign,
   Edit3,
   Inbox,
@@ -13,7 +11,6 @@ import {
   Pause,
   Play,
   Plus,
-  RefreshCw,
   RotateCcw,
   Trash2,
 } from "lucide-react";
@@ -37,14 +34,11 @@ import {
   buildHumanFollowupMessage,
   buildHumanInvoiceFollowupMessage,
   buildWhatsAppUrl,
-  daysSinceIso,
   diffDaysFromToday,
   getCaracasTodayIso,
-  PUBLIC_BUSINESS_URL,
   type FollowupSuggestion,
   type OutboxItem,
 } from "@/lib/b2bFollowups";
-import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_BUSINESS_TYPE_SHORT_LABELS,
   normalizeB2BBusinessType,
@@ -53,11 +47,10 @@ import {
   type B2BSupplier,
 } from "@/types/business";
 
-const PUBLIC_ACCOUNT_URL = "https://suscrito-omega.vercel.app/business/cuenta";
 const QUICK_FREQUENCY_PRESETS = [7, 10, 14, 15, 30] as const;
+const FOLLOWUP_STYLE_STORAGE_KEY = "suscrito_b2b_followup_style_idx";
 
 export type ReminderSheetTab = "seguimientos" | "cobranza" | "reposicion";
-type OutboxFilter = "TODOS" | "SEGUIMIENTO_PEDIDO" | "COBRO_FACTURA";
 
 interface BusinessRemindersSheetProps {
   open: boolean;
@@ -91,7 +84,6 @@ export function BusinessRemindersSheet({
   rateMode,
 }: BusinessRemindersSheetProps) {
   const [tab, setTab] = useState<ReminderSheetTab>(initialTab);
-  const [outboxFilter, setOutboxFilter] = useState<OutboxFilter>("TODOS");
   const [showScheduleList, setShowScheduleList] = useState(false);
 
   const [showForm, setShowForm] = useState(false);
@@ -109,14 +101,23 @@ export function BusinessRemindersSheet({
     text: string;
   } | null>(null);
 
-  // Per-item editable WhatsApp drafts, variant index (0..4) & session-dismissed IDs
-  const [draftMessages, setDraftMessages] = useState<Record<string, string>>(
-    {}
-  );
-  const [variantIndices, setVariantIndices] = useState<Record<string, number>>(
-    {}
-  );
+  // Global rotating style index (0..4) persisted in localStorage + session-dismissed IDs
+  const [styleIndex, setStyleIndex] = useState<number>(0);
   const [attendedOutboxIds, setAttendedOutboxIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(FOLLOWUP_STYLE_STORAGE_KEY);
+      if (saved !== null) {
+        const parsed = Number.parseInt(saved, 10);
+        if (!Number.isNaN(parsed)) {
+          setStyleIndex(((parsed % 5) + 5) % 5);
+        }
+      }
+    } catch {
+      // Ignore storage errors (e.g. private browsing)
+    }
+  }, []);
 
   const activeRate = rateMode === "EUR" ? tasaBcvEur : tasaBcvUsd;
   const rateLabel = rateMode === "EUR" ? "BCV €" : "BCV $";
@@ -178,10 +179,21 @@ export function BusinessRemindersSheet({
     ]
   );
 
-  const filteredOutbox = useMemo(() => {
-    if (outboxFilter === "TODOS") return outboxFeed;
-    return outboxFeed.filter((item) => item.kind === outboxFilter);
-  }, [outboxFeed, outboxFilter]);
+  const cobranzaItems = useMemo(
+    () => outboxFeed.filter((item) => item.kind === "COBRO_FACTURA"),
+    [outboxFeed]
+  );
+
+  const reposicionItems = useMemo(
+    () => outboxFeed.filter((item) => item.kind === "SEGUIMIENTO_PEDIDO"),
+    [outboxFeed]
+  );
+
+  const visibleItems = useMemo(() => {
+    if (tab === "cobranza") return cobranzaItems;
+    if (tab === "reposicion") return reposicionItems;
+    return outboxFeed;
+  }, [tab, outboxFeed, cobranzaItems, reposicionItems]);
 
   const sortedFollowups = useMemo(() => {
     return [...followups].sort((a, b) => {
@@ -189,90 +201,6 @@ export function BusinessRemindersSheet({
       return a.next_due_date.localeCompare(b.next_due_date);
     });
   }, [followups]);
-
-  const { collectionAlerts, restockAlerts } = useMemo(() => {
-    const todayIso = getCaracasTodayIso();
-    const activeOrders = orders.filter(
-      (o) => o.delivery_status !== "CANCELADO" && o.payment_status !== "ANULADO"
-    );
-
-    const debtByClient = new Map<
-      string,
-      {
-        client: B2BClient;
-        pendingUsd: number;
-        openOrders: PanelOrderRow[];
-        isOverdue: boolean;
-        maxDaysDelivered: number;
-      }
-    >();
-
-    for (const o of activeOrders) {
-      const bal = Math.max(
-        0,
-        roundMoney(Number(o.total_usd || 0) - Number(o.paid_usd || 0))
-      );
-      if (bal <= 0.01) continue;
-      const client = clientsById.get(o.client_id);
-      if (!client) continue;
-
-      const entry = debtByClient.get(client.id) ?? {
-        client,
-        pendingUsd: 0,
-        openOrders: [],
-        isOverdue: false,
-        maxDaysDelivered: 0,
-      };
-
-      entry.pendingUsd = roundMoney(entry.pendingUsd + bal);
-      entry.openOrders.push(o);
-      if (o.due_date && o.due_date < todayIso) {
-        entry.isOverdue = true;
-      }
-      if (o.delivered_at) {
-        entry.maxDaysDelivered = Math.max(
-          entry.maxDaysDelivered,
-          daysSinceIso(o.delivered_at)
-        );
-      }
-      debtByClient.set(client.id, entry);
-    }
-
-    const collectionAlerts = Array.from(debtByClient.values()).sort((a, b) => {
-      if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
-      if (a.maxDaysDelivered !== b.maxDaysDelivered) {
-        return b.maxDaysDelivered - a.maxDaysDelivered;
-      }
-      return b.pendingUsd - a.pendingUsd;
-    });
-
-    const latestOrderByClient = new Map<string, PanelOrderRow>();
-    for (const o of activeOrders) {
-      const prev = latestOrderByClient.get(o.client_id);
-      if (!prev || o.created_at > prev.created_at) {
-        latestOrderByClient.set(o.client_id, o);
-      }
-    }
-
-    const restockAlerts: Array<{
-      client: B2BClient;
-      lastOrder: PanelOrderRow;
-      daysAgo: number;
-    }> = [];
-
-    for (const [clientId, lastOrder] of latestOrderByClient.entries()) {
-      const client = clientsById.get(clientId);
-      if (!client) continue;
-      const daysAgo = daysSinceIso(lastOrder.created_at);
-      if (daysAgo >= 10) {
-        restockAlerts.push({ client, lastOrder, daysAgo });
-      }
-    }
-
-    restockAlerts.sort((a, b) => b.daysAgo - a.daysAgo);
-
-    return { collectionAlerts, restockAlerts };
-  }, [orders, clientsById]);
 
   function buildMessageForOutboxItem(
     item: OutboxItem,
@@ -296,31 +224,22 @@ export function BusinessRemindersSheet({
       supplierName: supplier.name,
       client: item.client,
       habitualProducts: item.orderMeta?.habitualProducts,
-      complementaryProducts: item.orderMeta?.complementaryProducts,
       daysSinceLastOrder: item.orderMeta?.daysSinceLastOrder,
       customNote: item.orderMeta?.customNote,
       variantIndex: variantIdx,
     });
   }
 
-  function getOutboxVariant(item: OutboxItem): number {
-    return variantIndices[item.id] ?? item.defaultVariantIndex;
-  }
-
-  function getOutboxDraft(item: OutboxItem): string {
-    if (draftMessages[item.id] !== undefined) {
-      return draftMessages[item.id];
-    }
-    return buildMessageForOutboxItem(item, getOutboxVariant(item));
-  }
-
-  function handleRotateVariant(item: OutboxItem) {
-    const nextVariant = (getOutboxVariant(item) + 1) % 5;
-    setVariantIndices((prev) => ({ ...prev, [item.id]: nextVariant }));
-    setDraftMessages((prev) => ({
-      ...prev,
-      [item.id]: buildMessageForOutboxItem(item, nextVariant),
-    }));
+  function advanceStyleIndex() {
+    setStyleIndex((prev) => {
+      const next = (prev + 1) % 5;
+      try {
+        window.localStorage.setItem(FOLLOWUP_STYLE_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
   }
 
   function openNewFollowupForm(clientId = "") {
@@ -545,7 +464,7 @@ export function BusinessRemindersSheet({
           >
             <DollarSign className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
-              Cobranza ({collectionAlerts.length})
+              Cobranza ({cobranzaItems.length})
             </span>
           </button>
           <button
@@ -558,7 +477,9 @@ export function BusinessRemindersSheet({
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Reposic. ({restockAlerts.length})</span>
+            <span className="truncate">
+              Reposición ({reposicionItems.length})
+            </span>
           </button>
         </div>
 
@@ -574,67 +495,28 @@ export function BusinessRemindersSheet({
           </div>
         )}
 
-        {tab === "seguimientos" && (
-          <div className="space-y-3">
-            {/* Barra de filtros + acciones rápidas */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1">
-                {(
-                  [
-                    { id: "TODOS", label: `Todos (${outboxFeed.length})` },
-                    {
-                      id: "SEGUIMIENTO_PEDIDO",
-                      label: `Pedidos (${
-                        outboxFeed.filter(
-                          (i) => i.kind === "SEGUIMIENTO_PEDIDO"
-                        ).length
-                      })`,
-                    },
-                    {
-                      id: "COBRO_FACTURA",
-                      label: `Facturas (${
-                        outboxFeed.filter((i) => i.kind === "COBRO_FACTURA")
-                          .length
-                      })`,
-                    },
-                  ] as const
-                ).map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setOutboxFilter(f.id)}
-                    className={`h-7 rounded-lg px-2 text-[11px] transition-colors ${
-                      outboxFilter === f.id
-                        ? "bg-mint font-bold text-ink"
-                        : "border border-slate-200 font-medium text-secondary hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowScheduleList((v) => !v)}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 px-2 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  <CalendarClock className="h-3 w-3 text-mint-hover dark:text-mint" />
-                  <span>Programados ({followups.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    showForm ? setShowForm(false) : openNewFollowupForm()
-                  }
-                  className="inline-flex h-7 items-center gap-1 rounded-lg bg-mint px-2 text-[11px] font-bold text-ink hover:bg-mint-hover"
-                >
-                  <Plus className="h-3 w-3" />
-                  <span>{showForm ? "Cerrar" : "Nuevo"}</span>
-                </button>
-              </div>
-            </div>
+        <div className="space-y-3">
+          {/* Acciones rápidas de programación */}
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowScheduleList((v) => !v)}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 px-2 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <CalendarClock className="h-3 w-3 text-mint-hover dark:text-mint" />
+              <span>Programados ({followups.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                showForm ? setShowForm(false) : openNewFollowupForm()
+              }
+              className="inline-flex h-7 items-center gap-1 rounded-lg bg-mint px-2 text-[11px] font-bold text-ink hover:bg-mint-hover"
+            >
+              <Plus className="h-3 w-3" />
+              <span>{showForm ? "Cerrar" : "Nuevo"}</span>
+            </button>
+          </div>
 
             {showForm && (
               <Card padding="sm" className="space-y-2.5 border-mint/50">
@@ -841,128 +723,95 @@ export function BusinessRemindersSheet({
             )}
 
             {/* Feed tipo Bandeja de Salida */}
-            {filteredOutbox.length === 0 ? (
+            {visibleItems.length === 0 ? (
               <Card
                 padding="md"
                 className="space-y-1.5 text-center text-xs text-secondary"
               >
                 <Inbox className="mx-auto h-5 w-5 text-mint-hover dark:text-mint" />
                 <p>
-                  Tu bandeja de salida está al día. No hay seguimientos pendientes en este filtro.
+                  Tu bandeja de salida está al día. No hay seguimientos pendientes en esta vista.
                 </p>
               </Card>
             ) : (
               <div className="space-y-2.5">
-                {filteredOutbox.map((item) => {
-                  const variantNum = getOutboxVariant(item) + 1;
-                  const draft = getOutboxDraft(item);
-                  const waUrl = buildWhatsAppUrl(item.client.phone, draft);
+                {visibleItems.map((item) => {
+                  const message = buildMessageForOutboxItem(item, styleIndex);
+                  const waUrl = buildWhatsAppUrl(item.client.phone, message);
                   const isBusy =
                     busyId === item.id ||
                     busyId === `sug:${item.client.id}`;
 
                   return (
-                    <Card key={item.id} padding="sm" className="space-y-2">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate text-xs font-extrabold text-ocean dark:text-slate-100">
-                              {item.client.business_name}
-                            </p>
-                            <Badge
-                              variant={
-                                item.kind === "COBRO_FACTURA"
-                                  ? "warning"
-                                  : "info"
-                              }
-                            >
-                              {item.kind === "COBRO_FACTURA"
-                                ? "Cobro / Abono"
-                                : "Pedir insumos"}
-                            </Badge>
-                            <Badge variant={item.urgencyVariant}>
-                              {item.urgencyLabel}
-                            </Badge>
-                          </div>
-                          <p className="text-[11px] font-medium text-ocean/80 dark:text-slate-300">
-                            {item.title}
+                    <Card key={item.id} padding="sm" className="space-y-2.5">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-xs font-extrabold text-ocean dark:text-slate-100">
+                            {item.client.business_name}
                           </p>
-                          <p className="text-[11px] text-secondary">
-                            {item.subtitle}
-                          </p>
+                          <Badge
+                            variant={
+                              item.kind === "COBRO_FACTURA"
+                                ? "warning"
+                                : "info"
+                            }
+                          >
+                            {item.kind === "COBRO_FACTURA"
+                              ? "Cobranza"
+                              : "Reposición"}
+                          </Badge>
+                          <Badge variant={item.urgencyVariant}>
+                            {item.urgencyLabel}
+                          </Badge>
                         </div>
+                        <p className="text-[11px] text-secondary">
+                          {item.subtitle}
+                        </p>
                       </div>
 
-                      <div className="space-y-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-wide text-secondary">
-                            Mensaje sugerido (editable · estilo {variantNum}/5)
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleRotateVariant(item)}
-                            className="inline-flex h-6 items-center gap-1 rounded-md border border-slate-200 px-2 text-[10px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <RefreshCw className="h-2.5 w-2.5" />
-                            Rotar estilo
-                          </button>
-                        </div>
-
-                        <textarea
-                          rows={4}
-                          value={draft}
-                          onChange={(e) =>
-                            setDraftMessages((prev) => ({
-                              ...prev,
-                              [item.id]: e.target.value,
-                            }))
-                          }
-                          className="w-full rounded-xl border border-slate-200 bg-white p-2 text-[11px] leading-relaxed text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                        />
-
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          {item.suggestion && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleAcceptSuggestion(item.suggestion!)
-                              }
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-ocean hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                            >
-                              <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-                              Programar c/{item.suggestion.recommendedFrequencyDays}d
-                            </button>
-                          )}
-
-                          {waUrl ? (
-                            <a
-                              href={waUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-mint px-2.5 text-[11px] font-bold text-ink hover:bg-mint-hover"
-                            >
-                              <MessageCircle className="h-3.5 w-3.5" />
-                              Ir a WhatsApp
-                            </a>
-                          ) : (
-                            <span className="text-[11px] text-secondary">
-                              Sin teléfono
-                            </span>
-                          )}
-
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-200/70 pt-2 dark:border-slate-800">
+                        {item.suggestion && (
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleMarkOutboxDone(item)}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+                            onClick={() =>
+                              handleAcceptSuggestion(item.suggestion!)
+                            }
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-[11px] font-semibold text-ocean hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            {item.followup
-                              ? `Atendido (+${item.followup.frequency_days}d)`
-                              : "Atendido"}
+                            <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                            Programar c/{item.suggestion.recommendedFrequencyDays}d
                           </button>
-                        </div>
+                        )}
+
+                        {waUrl ? (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={advanceStyleIndex}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-mint px-2.5 text-[11px] font-bold text-ink hover:bg-mint-hover"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            Ir a WhatsApp
+                          </a>
+                        ) : (
+                          <span className="text-[11px] text-secondary">
+                            Sin teléfono
+                          </span>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleMarkOutboxDone(item)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          {item.followup
+                            ? `Atendido (+${item.followup.frequency_days}d)`
+                            : "Atendido"}
+                        </button>
                       </div>
                     </Card>
                   );
@@ -970,164 +819,6 @@ export function BusinessRemindersSheet({
               </div>
             )}
           </div>
-        )}
-
-        {tab === "cobranza" && (
-          <div className="space-y-2">
-            {collectionAlerts.length === 0 ? (
-              <Card padding="md" className="text-center text-xs text-secondary">
-                No hay comercios con saldos pendientes en este momento.
-              </Card>
-            ) : (
-              collectionAlerts.map((alert) => {
-                const pendingBs = usdToBs(alert.pendingUsd, activeRate);
-                const ordersLine = alert.openOrders
-                  .slice(0, 3)
-                  .map((o) => {
-                    const bal = roundMoney(
-                      Number(o.total_usd) - Number(o.paid_usd)
-                    );
-                    return `• Pedido #${o.order_number}: ${formatUsd(bal)}`;
-                  })
-                  .join("\n");
-
-                const msg = [
-                  `Hola ${alert.client.business_name}, te saluda ${supplier.name}.`,
-                  `Te compartimos el recordatorio de tu saldo pendiente:`,
-                  ordersLine,
-                  `Total pendiente: ${formatUsd(alert.pendingUsd)} (${formatBs(
-                    pendingBs
-                  )} a ${rateLabel})`,
-                  `Puedes ver el detalle exacto de productos y abonos aquí: ${PUBLIC_ACCOUNT_URL}`,
-                ].join("\n");
-
-                const waUrl = buildWhatsAppUrl(alert.client.phone, msg);
-
-                return (
-                  <Card
-                    key={alert.client.id}
-                    padding="sm"
-                    className="flex flex-wrap items-center justify-between gap-2.5"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-xs font-bold text-ocean dark:text-slate-100">
-                          {alert.client.business_name}
-                        </p>
-                        {alert.isOverdue ? (
-                          <Badge variant="danger">Vencido</Badge>
-                        ) : alert.maxDaysDelivered >= 5 ? (
-                          <Badge variant="warning">
-                            {alert.maxDaysDelivered}d entregado
-                          </Badge>
-                        ) : (
-                          <Badge variant="info">
-                            {alert.openOrders.length}{" "}
-                            {alert.openOrders.length === 1
-                              ? "pedido"
-                              : "pedidos"}
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="price text-xs font-extrabold text-amber-600 dark:text-amber-400">
-                        {formatUsd(alert.pendingUsd)}{" "}
-                        <span className="font-normal text-secondary">
-                          · {formatBs(pendingBs)}
-                        </span>
-                      </p>
-                    </div>
-
-                    {waUrl ? (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-mint px-2.5 text-[11px] font-bold text-ink hover:bg-mint-hover"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        Cobrar
-                      </a>
-                    ) : (
-                      <span className="text-[11px] text-secondary">
-                        Sin telf.
-                      </span>
-                    )}
-                  </Card>
-                );
-              })
-            )}
-          </div>
-        )}
-
-        {tab === "reposicion" && (
-          <div className="space-y-2">
-            {restockAlerts.length === 0 ? (
-              <Card
-                padding="md"
-                className="space-y-1.5 text-center text-xs text-secondary"
-              >
-                <BellRing className="mx-auto h-5 w-5 text-mint-hover dark:text-mint" />
-                <p>
-                  Cuando un comercio tenga 10 días o más sin pedir aparecerá aquí para recordarle reponer en 1 toque.
-                </p>
-              </Card>
-            ) : (
-              restockAlerts.map(({ client, lastOrder, daysAgo }) => {
-                const topItems = lastOrder.items
-                  .slice(0, 3)
-                  .map((i) => `${i.qty}× ${i.product_name}`)
-                  .join(", ");
-
-                const msg = [
-                  `Hola ${client.business_name}, ¿cómo estás? Te escribimos de ${supplier.name}.`,
-                  `Hace ${daysAgo} días fue tu último pedido (#${lastOrder.order_number}: ${topItems}).`,
-                  `¿Necesitas reponer insumos esta semana? Puedes repetir tu pedido en 1 toque aquí: ${PUBLIC_BUSINESS_URL}`,
-                ].join("\n");
-
-                const waUrl = buildWhatsAppUrl(client.phone, msg);
-
-                return (
-                  <Card
-                    key={client.id}
-                    padding="sm"
-                    className="flex flex-wrap items-center justify-between gap-2.5"
-                  >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <p className="truncate text-xs font-bold text-ocean dark:text-slate-100">
-                          {client.business_name}
-                        </p>
-                        <Badge variant="neutral">
-                          <Clock className="h-3 w-3" />
-                          {daysAgo}d
-                        </Badge>
-                      </div>
-                      <p className="truncate text-[11px] text-secondary">
-                        Último: {topItems || `Pedido #${lastOrder.order_number}`}
-                      </p>
-                    </div>
-
-                    {waUrl ? (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-mint px-2.5 text-[11px] font-bold text-ink hover:bg-mint-hover"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        Recordar
-                      </a>
-                    ) : (
-                      <span className="text-[11px] text-secondary">
-                        Sin telf.
-                      </span>
-                    )}
-                  </Card>
-                );
-              })
-            )}
-          </div>
-        )}
       </div>
     </BottomSheet>
   );

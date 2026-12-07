@@ -7,6 +7,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Changed
+- **Limpieza y rotación automática en Bandeja de Seguimientos B2B (`BusinessRemindersSheet.tsx`, `src/lib/b2bFollowups.ts`):**
+  - Eliminada la fila redundante de filtros `Todos / Pedidos / Facturas` y unificadas las 3 pestañas superiores (`Bandeja`, `Cobranza`, `Reposición`) sobre el mismo feed para corregir el contador de `Reposición`.
+  - Simplificadas las tarjetas de seguimiento eliminando el subtítulo redundante de tipo, la caja de texto editable y el botón manual `Rotar estilo`, estandarizando las etiquetas como **`Cobranza`** y **`Reposición`**.
+  - Implementada la rotación automática de estilos (1–5) en `localStorage` cada vez que se pulsa **Ir a WhatsApp**.
+  - Eliminadas las sugerencias de productos complementarios no solicitados en `buildFollowupSuggestions` / `buildHumanFollowupMessage`: ahora solo se mencionan productos que el comercio sí haya pedido antes y, cuando no hay ítems en el historial, se envía un mensaje genérico con el enlace del catálogo invitando a armar una cotización sin compromiso alguno.
 - **Estandarización de marca en español (`Suscrito Negocios`):**
   - Reemplazada toda referencia visible a `"Business"` por `"Negocios"` en toda la interfaz de la app (`WelcomeFlow.tsx`, `AppShell.tsx`, `ModeSwitcher.tsx`, `BusinessShell.tsx`, `src/app/business/panel/page.tsx`) y en los mensajes de WhatsApp (`panelShared.ts`, `BusinessCatalogView.tsx`, `BusinessQuoteDecisionActions.tsx`) para evitar anglicismos de cara al usuario.
 - **Fase 4 modularización interna del Panel Proveedor (`src/components/business/BusinessPanelClient.tsx`, `src/components/business/panel/*`):**
