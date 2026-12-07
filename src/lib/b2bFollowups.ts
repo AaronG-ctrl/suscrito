@@ -4,7 +4,6 @@ import {
   B2B_BUSINESS_TYPE_SHORT_LABELS,
   formatB2BOrderNumber,
   isB2BOrderBillable,
-  isProductVisibleForBusinessType,
   normalizeB2BBusinessType,
   type B2BBusinessType,
   type B2BClient,
@@ -125,7 +124,6 @@ export function buildHumanFollowupMessage(params: {
     supplierName,
     client,
     habitualProducts = [],
-    complementaryProducts = [],
     daysSinceLastOrder,
     customNote,
     variantIndex = 0,
@@ -139,16 +137,7 @@ export function buildHumanFollowupMessage(params: {
   const shortName = contact || client.business_name;
 
   const topHabitual = habitualProducts.slice(0, 2).join(" y ");
-  const extraProduct = complementaryProducts[0];
-  const businessType = normalizeB2BBusinessType(client.business_type);
-  const rubroLabel = B2B_BUSINESS_TYPE_SHORT_LABELS[businessType].toLowerCase();
-
-  const noteLine = customNote?.trim() ? `\n${customNote.trim()}` : "";
-  const extraLine = extraProduct
-    ? `\nPor cierto, también tenemos disponible ${extraProduct}${
-        businessType === "general" ? "" : ` para ${rubroLabel}`
-      } por si te hace falta sumarlo.`
-    : "";
+  const noteLine = customNote?.trim() || "";
 
   switch (variant) {
     case 0:
@@ -158,9 +147,11 @@ export function buildHumanFollowupMessage(params: {
           ? `Pasaba a saludarte porque ya van unos ${daysSinceLastOrder} días desde tu último pedido y quería saber cómo están de stock con ${topHabitual}.`
           : topHabitual
           ? `Pasaba a consultar cómo van con sus insumos esta semana, especialmente ${topHabitual}.`
-          : `Pasaba a saludarte y consultar cómo van de insumos esta semana para el negocio.`,
-        `${extraLine}${noteLine}`.trim(),
-        `Si necesitas reponer algo, me avisas por aquí mismo o lo pides directo en 1 toque: ${PUBLIC_BUSINESS_URL}`,
+          : `Pasaba a saludarte y ponernos a la orden por si necesitan reponer insumos esta semana en ${client.business_name}.`,
+        noteLine,
+        topHabitual
+          ? `Si necesitas reponer algo, me avisas por aquí mismo o puedes armar tu cotización sin compromiso alguno en nuestro catálogo: ${PUBLIC_BUSINESS_URL}`
+          : `Te comparto nuestro catálogo para que armes tu cotización sin compromiso alguno cuando gustes: ${PUBLIC_BUSINESS_URL}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -170,9 +161,9 @@ export function buildHumanFollowupMessage(params: {
         `¡Buenas ${shortName}! ¿Cómo arrancó la semana en ${client.business_name}?`,
         topHabitual
           ? `Te escribo de ${supplierName} para ver si ya les toca reponer ${topHabitual} antes de que se queden cortos.`
-          : `Te escribo de ${supplierName} para chequear cómo están de mercancía para estos días.`,
-        `${extraLine}${noteLine}`.trim(),
-        `Cualquier cosa me respondes por acá y te lo preparamos rápido, o lo armas directo aquí: ${PUBLIC_BUSINESS_URL}`,
+          : `Te escribo de ${supplierName} para saludarte y quedar a tu entera disposición con nuestros insumos para estos días.`,
+        noteLine,
+        `Cualquier cosa me respondes por acá y te lo preparamos rápido, o puedes entrar a nuestro catálogo y hacer tu cotización sin compromiso alguno: ${PUBLIC_BUSINESS_URL}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -180,15 +171,13 @@ export function buildHumanFollowupMessage(params: {
     case 2:
       return [
         `Hola ${shortName}, feliz día. Por aquí ${supplierName} dándote una vuelta.`,
-        daysSinceLastOrder && daysSinceLastOrder >= 6
-          ? `Vi que hace ${daysSinceLastOrder} días fue tu último despacho${
-              topHabitual ? ` (${topHabitual})` : ""
-            } y quería confirmar si necesitan algo para el movimiento de esta semana.`
-          : `Quería confirmar si necesitas apartar insumos para esta semana${
-              topHabitual ? `, como ${topHabitual}` : ""
-            }.`,
-        `${extraLine}${noteLine}`.trim(),
-        `Si te provoca revisar precios o repetir tu pedido anterior en 1 toque, te dejo el enlace: ${PUBLIC_BUSINESS_URL}`,
+        topHabitual && daysSinceLastOrder && daysSinceLastOrder >= 6
+          ? `Vi que hace ${daysSinceLastOrder} días fue tu último despacho (${topHabitual}) y quería confirmar si necesitan algo para el movimiento de esta semana.`
+          : topHabitual
+          ? `Quería confirmar si necesitas apartar insumos para esta semana, como ${topHabitual}.`
+          : `Quería pasar a saludarte y confirmar si necesitan algún insumo para el movimiento de esta semana en ${client.business_name}.`,
+        noteLine,
+        `Te dejo por aquí nuestro catálogo para que puedas hacer tu cotización sin compromiso alguno: ${PUBLIC_BUSINESS_URL}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -198,9 +187,9 @@ export function buildHumanFollowupMessage(params: {
         `¿Qué tal ${greetingName}? Esperamos que estén teniendo excelentes ventas.`,
         topHabitual
           ? `Estamos organizando rutas de despacho y te tengo presente por si necesitas ${topHabitual}.`
-          : `Estamos armando los despachos de la zona y quería saber si te incluimos con algún insumo esta semana.`,
-        `${extraLine}${noteLine}`.trim(),
-        `Me confirmas por aquí o si prefieres lo dejas listo en un momento desde ${PUBLIC_BUSINESS_URL}`,
+          : `Estamos armando los despachos de la zona y nos ponemos a la orden por si te incluimos con algún insumo esta semana.`,
+        noteLine,
+        `Me confirmas por aquí o si prefieres puedes armar tu cotización sin compromiso alguno directamente en el catálogo: ${PUBLIC_BUSINESS_URL}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -211,9 +200,9 @@ export function buildHumanFollowupMessage(params: {
         `Hola ${shortName}, ¿cómo estás? Te saluda ${supplierName}.`,
         topHabitual
           ? `Solo pasando a saludar y ponerme a la orden con ${topHabitual} o cualquier otro insumo que necesiten en ${client.business_name}.`
-          : `Solo pasando a saludar y ponerme a la orden por si necesitan reponer insumos en ${client.business_name}.`,
-        `${extraLine}${noteLine}`.trim(),
-        `Sin compromiso: cuando te haga falta me escribes por acá o entras directo en ${PUBLIC_BUSINESS_URL}`,
+          : `Solo pasando a saludar y ponernos a la orden por si necesitan reponer insumos en ${client.business_name}.`,
+        noteLine,
+        `Sin compromiso alguno: te dejo nuestro catálogo por si deseas hacer una cotización: ${PUBLIC_BUSINESS_URL}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -332,7 +321,7 @@ export function buildFollowupSuggestions(params: {
   products: B2BProduct[];
   existingFollowups: B2BClientFollowup[];
 }): FollowupSuggestion[] {
-  const { supplierName, clients, orders, products, existingFollowups } = params;
+  const { supplierName, clients, orders, existingFollowups } = params;
   const activeFollowupClientIds = new Set(
     existingFollowups.filter((f) => f.active).map((f) => f.client_id)
   );
@@ -347,7 +336,6 @@ export function buildFollowupSuggestions(params: {
     validOrdersByClient.set(order.client_id, list);
   }
 
-  const activeCatalog = products.filter((p) => p.active && p.in_stock);
   const todayIso = getCaracasTodayIso();
   const suggestions: FollowupSuggestion[] = [];
 
@@ -408,18 +396,7 @@ export function buildFollowupSuggestions(params: {
       .slice(0, 3)
       .map((p) => p.name);
 
-    const habitualNameSet = new Set(
-      habitualProducts.map((n) => n.toLowerCase())
-    );
-
-    const complementaryProducts = activeCatalog
-      .filter(
-        (p) =>
-          isProductVisibleForBusinessType(p, businessType) &&
-          !habitualNameSet.has(p.name.toLowerCase())
-      )
-      .slice(0, 2)
-      .map((p) => p.name);
+    const complementaryProducts: string[] = [];
 
     const lastOrderIso = lastOrder.created_at.slice(0, 10);
     const predictedNext = addDaysToIsoDate(
