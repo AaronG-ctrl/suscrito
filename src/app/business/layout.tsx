@@ -15,7 +15,7 @@ export default async function BusinessLayout({
 
   const hogarHref = context.current
     ? getRoleHomePath(context.current.profile?.role)
-    : "/";
+    : "/?welcome=1";
 
   return (
     <BusinessShell
