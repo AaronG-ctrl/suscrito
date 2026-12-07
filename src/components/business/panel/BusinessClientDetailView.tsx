@@ -17,7 +17,10 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { formatFollowupFrequencyShort } from "@/lib/b2bFollowups";
 import { formatB2BAppliedRate, getB2BRateMeta, normalizeB2BRateType } from "@/lib/b2bRates";
-import { buildB2BQuoteWhatsappText } from "@/lib/b2bWhatsapp";
+import {
+  buildB2BQuoteWhatsappText,
+  resolveClientBusinessUrl,
+} from "@/lib/b2bWhatsapp";
 import { stripGpsFromAddress } from "@/lib/geo";
 import { formatUsd, roundMoney } from "@/lib/pricing";
 import {
@@ -325,7 +328,11 @@ export function BusinessClientDetailView({
                     totalUsd: Number(order.total_usd || 0),
                     exchangeRateBs: order.exchange_rate_bs,
                     quoteNotes: order.quote_notes,
-                    accountUrl: `${appOrigin}/business/cuenta`,
+                    accountUrl: resolveClientBusinessUrl({
+                      origin: appOrigin,
+                      client,
+                      to: "cuenta",
+                    }),
                   })
                 )
               : isToQuote

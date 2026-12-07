@@ -34,6 +34,8 @@ export interface PanelOrderRow extends B2BOrder {
     | "preferred_rate_type"
     | "custom_rate_bs"
     | "payment_terms_days"
+    | "user_id"
+    | "access_token"
   > | null;
   items: B2BOrderItem[];
   payments: B2BClientPayment[];

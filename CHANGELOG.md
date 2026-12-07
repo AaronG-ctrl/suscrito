@@ -7,6 +7,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Changed
+- **Enlaces mágicos automáticos en mensajes WhatsApp B2B (`b2bWhatsapp.ts`, `b2bFollowups.ts`, `BusinessOrdersTab.tsx`, `BusinessClientDetailView.tsx`, `BusinessQuoteEditorSheet.tsx`, `BusinessRemindersSheet.tsx`):**
+  - Centralizada la resolución de enlaces con `resolveClientBusinessUrl`: cuando el comercio no está registrado (`!user_id`) y tiene `access_token`, los mensajes de **seguimiento de factura por cobrar** y **presupuesto listo** envían `/business/acceso/[token]?to=cuenta`, y las **sugerencias/seguimientos de pedido** envían `/business/acceso/[token]` para acceder directo sin pantalla de login.
+  - Incluidos `user_id` y `access_token` en `PanelOrderRow.client` (`panelShared.ts`, `src/app/business/panel/page.tsx`).
 - **Código de color por tipo de actividad en `Actividad` (`BusinessOrdersTab.tsx`):**
   - Agregada guía visual por color para **Cotizaciones** (ámbar), **Despachos** (celeste) y **Seguimientos** (violeta) en los filtros superiores, encabezados de sección y bordes de tarjeta.
   - Convertido el texto identificador del tipo de actividad en cada ítem (`Cotización · Por cotizar`, `Despacho · ...`, `Seguimiento · Presupuesto listo`, `Seguimiento de factura por cobrar`, `Sugerencia de pedido`, `Recordatorio único`, `Seguimiento para nuevo pedido`) en una etiqueta pill del color correspondiente.

@@ -216,6 +216,10 @@ export function BusinessRemindersSheet({
     item: OutboxItem,
     variantIdx: number
   ): string {
+    const origin =
+      typeof window !== "undefined" && window.location.origin
+        ? window.location.origin
+        : undefined;
     if (item.kind === "COBRO_FACTURA" && item.invoiceMeta) {
       return buildHumanInvoiceFollowupMessage({
         supplierName: supplier.name,
@@ -227,6 +231,7 @@ export function BusinessRemindersSheet({
         isOverdue: item.invoiceMeta.isOverdue,
         maxDaysDelivered: item.invoiceMeta.maxDaysDelivered,
         variantIndex: variantIdx,
+        origin,
       });
     }
 
@@ -237,6 +242,7 @@ export function BusinessRemindersSheet({
       daysSinceLastOrder: item.orderMeta?.daysSinceLastOrder,
       customNote: item.orderMeta?.customNote,
       variantIndex: variantIdx,
+      origin,
     });
   }
 

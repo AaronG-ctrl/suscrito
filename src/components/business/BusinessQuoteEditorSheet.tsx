@@ -20,7 +20,11 @@ import {
   type B2BRateSnapshot,
   type B2BRateType,
 } from "@/lib/b2bRates";
-import { buildB2BQuoteWhatsappText, buildB2BWhatsappUrl } from "@/lib/b2bWhatsapp";
+import {
+  buildB2BQuoteWhatsappText,
+  buildB2BWhatsappUrl,
+  resolveClientBusinessUrl,
+} from "@/lib/b2bWhatsapp";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import { formatB2BOrderNumber } from "@/types/business";
 
@@ -275,10 +279,15 @@ export function BusinessQuoteEditorSheet({
 
   const clientWhatsappUrl = useMemo(() => {
     if (!order || !savedSummary || !order.client?.phone) return null;
-    const accountUrl =
+    const origin =
       typeof window !== "undefined" && window.location.origin
-        ? `${window.location.origin}/business/cuenta`
-        : "https://suscrito-omega.vercel.app/business/cuenta";
+        ? window.location.origin
+        : undefined;
+    const accountUrl = resolveClientBusinessUrl({
+      origin,
+      client: order.client,
+      to: "cuenta",
+    });
 
     const msg = buildB2BQuoteWhatsappText({
       supplierName,

@@ -26,7 +26,10 @@ import {
   resolveB2BRateValue,
   type B2BRateSnapshot,
 } from "@/lib/b2bRates";
-import { buildB2BQuoteWhatsappText } from "@/lib/b2bWhatsapp";
+import {
+  buildB2BQuoteWhatsappText,
+  resolveClientBusinessUrl,
+} from "@/lib/b2bWhatsapp";
 import { formatUsd, roundMoney } from "@/lib/pricing";
 import {
   B2B_DELIVERY_STATUS_META,
@@ -252,6 +255,7 @@ export function BusinessOrdersTab({
             isOverdue: item.invoiceMeta.isOverdue,
             maxDaysDelivered: item.invoiceMeta.maxDaysDelivered,
             variantIndex: item.defaultVariantIndex,
+            origin: appOrigin,
           })
         : buildHumanFollowupMessage({
             supplierName: supplier.name,
@@ -261,6 +265,7 @@ export function BusinessOrdersTab({
             daysSinceLastOrder: item.orderMeta?.daysSinceLastOrder,
             customNote: item.orderMeta?.customNote,
             variantIndex: item.defaultVariantIndex,
+            origin: appOrigin,
           });
 
     return buildClientWhatsappUrl(item.client.phone, message);
@@ -324,7 +329,11 @@ export function BusinessOrdersTab({
               totalUsd: Number(order.total_usd || 0),
               exchangeRateBs: order.exchange_rate_bs,
               quoteNotes: order.quote_notes,
-              accountUrl: `${appOrigin}/business/cuenta`,
+              accountUrl: resolveClientBusinessUrl({
+                origin: appOrigin,
+                client: order.client,
+                to: "cuenta",
+              }),
             })
           )
         : mode === "QUOTE"
