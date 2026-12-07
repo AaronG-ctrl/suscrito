@@ -30,6 +30,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Simplificadas las tarjetas de `Comercios` mostrando rubro/tasa en una línea discreta y hasta 3 acciones directas (`Invitar` o `Seguimiento`, `Ajustes`, `+ Pedido`).
   - Movidos los controles de tipo de comercio, tasa asignada (incluida tasa personalizada en Bs.), pin GPS, seguimiento WhatsApp y enlace prellenado al `BottomSheet` **"Configurar comercio"**.
 
+### Fixed
+- **Ajustes UX en `Comercios` (`fix/b2b-client-invoices-ux`):**
+  - Ordenadas las facturas dentro de cada comercio de la más antigua arriba a la más nueva abajo (`order_number ASC`) en `BusinessClientDetailView.tsx`.
+  - Estandarizado el orden de botones de izquierda a derecha (`Invitar → Abono → Pedido → Ajustes`) tanto en las tarjetas de `BusinessClientsTab.tsx` como en la cabecera de `BusinessClientDetailView.tsx`.
+  - Reemplazado el menú desplegable manual `Entrega: ...` por etiquetas automáticas en cada factura (`Cancelado` en rojo, `Pendiente` en amarillo, o doble etiqueta `Entregado` en verde + estado de cobro).
+
 ### Added
 - **Pestaña `Actividad` y fecha programada de entrega (`feat/b2b-activity-tab-and-delivery-date`):**
   - Migración SQL [`supabase/migrations/20261207_add_b2b_scheduled_delivery_date.sql`](./supabase/migrations/20261207_add_b2b_scheduled_delivery_date.sql) aplicada en Supabase: columna e índice `scheduled_delivery_date` en `b2b_orders`.
