@@ -1,4 +1,5 @@
 import { getCurrentUserWithProfile } from "@/lib/auth";
+import { getVerifiedB2BMagicClient } from "@/lib/b2bMagicSession";
 import {
   normalizeVenezuelanWhatsappDigits,
   type B2BWhatsappChannel,
@@ -82,25 +83,29 @@ export interface UserB2BContext {
   isAdmin: boolean;
   isSupplierMember: boolean;
   canManageSupplier: boolean;
+  isMagicSession: boolean;
   memberRecord: B2BSupplierMember | null;
   clientProfile: B2BClient | null;
 }
 
 /**
- * Resolves the signed-in user's B2B role (supplier manager/admin vs business client).
+ * Resolves the signed-in user's B2B role (supplier manager/admin vs business client),
+ * falling back to a verified HttpOnly magic-link cookie when not signed in via Supabase Auth.
  */
 export async function getUserB2BContext(
   supplierId?: string | null
 ): Promise<UserB2BContext> {
   const current = await getCurrentUserWithProfile();
   if (!current) {
+    const magicClient = await getVerifiedB2BMagicClient(supplierId);
     return {
       current: null,
       isAdmin: false,
       isSupplierMember: false,
       canManageSupplier: false,
+      isMagicSession: Boolean(magicClient),
       memberRecord: null,
-      clientProfile: null,
+      clientProfile: magicClient,
     };
   }
 
@@ -111,6 +116,7 @@ export async function getUserB2BContext(
       isAdmin,
       isSupplierMember: false,
       canManageSupplier: isAdmin,
+      isMagicSession: false,
       memberRecord: null,
       clientProfile: null,
     };
@@ -139,6 +145,7 @@ export async function getUserB2BContext(
     isAdmin,
     isSupplierMember,
     canManageSupplier: isAdmin || isSupplierMember,
+    isMagicSession: false,
     memberRecord: memberRecord ?? null,
     clientProfile: clientProfile ?? null,
   };

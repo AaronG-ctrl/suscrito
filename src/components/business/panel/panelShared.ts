@@ -115,6 +115,15 @@ export function buildClientWhatsappUrl(
   return `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`;
 }
 
+export function buildBusinessMagicAccessUrl(
+  origin: string,
+  accessToken: string,
+  to?: "cuenta"
+): string {
+  const base = `${origin.replace(/\/+$/, "")}/business/acceso/${accessToken}`;
+  return to === "cuenta" ? `${base}?to=cuenta` : base;
+}
+
 export function buildBusinessRegisterUrl(
   origin: string,
   client?: Pick<B2BClient, "business_name" | "phone" | "business_type">
@@ -136,13 +145,13 @@ export function buildBusinessRegisterUrl(
 
 export function buildInviteWhatsappUrl(
   client: B2BClient,
-  registerUrl: string,
+  accessUrl: string,
   supplierName: string
 ): string | null {
+  const greetingName = client.contact_name?.trim() || client.business_name;
   const msg = [
-    `Hola ${client.business_name}, te saluda ${supplierName}.`,
-    `Ya puedes hacer tus pedidos y ver tu estado de cuenta directo en Suscrito Negocios.`,
-    `Crea tu acceso en segundos aquí (tus datos ya están listos): ${registerUrl}`,
+    `Hola ${greetingName}, te saluda ${supplierName}.`,
+    `Aquí tienes el enlace de ${client.business_name} para hacer pedidos y revisar tu estado de cuenta directo: ${accessUrl}`,
   ].join("\n");
   return buildClientWhatsappUrl(client.phone, msg);
 }

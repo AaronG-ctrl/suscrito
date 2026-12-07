@@ -83,6 +83,10 @@
   - Migración `20261206_add_b2b_order_credit_days.sql` aplicada en Supabase (`b2b_orders.credit_days`, default `14` días en `b2b_clients.payment_terms_days`).
   - Nuevo componente [`BusinessCreditDaysSelector.tsx`](../../src/components/business/BusinessCreditDaysSelector.tsx) integrado al crear pedidos y al cotizar presupuestos a crédito (`7`, `14`, `21`, `30` días o personalizado, con vista previa de fecha de vencimiento).
   - Cargados en Supabase los 5 comercios activos de Insumos Fasano (`Kava Fish`, `Chill Sushi`, `Poke Pok`, `Koko Sushi`, `Grupo Gastronómico Koll`) con sus contactos, rubros, tasas configuradas, desglose de IVA (`Grupo Gastronómico Koll` Factura `#071`) y facturas históricas/abiertas (vencimiento `2026-12-20`), con numeración correlativa `#006`–`#071` (secuencia en `072`) y formato `001` (`formatB2BOrderNumber`).
+- **Acceso directo por enlace único por comercio (`feat/b2b-magic-link`):**
+  - Migración `20261206_add_b2b_client_magic_links.sql` aplicada en Supabase: `b2b_clients.access_token` único autogenerado (`16` bytes aleatorios en hex).
+  - Ruta [`/business/acceso/[token]`](../../src/app/business/acceso/%5Btoken%5D/route.ts) + [`src/lib/b2bMagicSession.ts`](../../src/lib/b2bMagicSession.ts) que valida el token, emite cookie `HttpOnly` firmada (90 días, revocable al regenerar el token) y redirige directo a `/business` o `/business/cuenta` sin pantallas ni avisos de inicio de sesión.
+  - El botón **Invitar** y **Configurar comercio** en `BusinessClientsTab.tsx` envían el enlace directo del comercio por WhatsApp (llamado simplemente *"enlace"*) con opción de copiarlo o regenerarlo; y **Mis datos** en `/business/cuenta` conserva de forma discreta la opción para crear acceso con correo y contraseña (`upgradeMagicClientToAccountAction`).
 
 ---
 

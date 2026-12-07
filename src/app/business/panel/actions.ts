@@ -1,5 +1,6 @@
 "use server";
 
+import { randomBytes } from "crypto";
 import { revalidatePath } from "next/cache";
 import {
   isValidB2BRateType,
@@ -430,6 +431,26 @@ export async function updateB2BClientRateAction(payload: {
 
   revalidateAllBusinessRoutes();
   return { ok: true };
+}
+
+export async function regenerateB2BClientMagicTokenAction(payload: {
+  supplierId: string;
+  clientId: string;
+}): Promise<{ ok: boolean; accessToken?: string; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const newToken = randomBytes(16).toString("hex");
+  const { error } = await access.admin
+    .from("b2b_clients")
+    .update({ access_token: newToken })
+    .eq("id", payload.clientId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true, accessToken: newToken };
 }
 
 export async function updateB2BClientBusinessTypeAction(payload: {

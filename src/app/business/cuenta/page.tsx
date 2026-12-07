@@ -27,6 +27,7 @@ import {
   resolveB2BRateValue,
 } from "@/lib/b2bRates";
 import { getB2BRateSnapshot } from "@/lib/bcv";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   B2B_DELIVERY_STATUS_META,
@@ -63,7 +64,7 @@ export default async function BusinessAccountPage() {
     redirect("/business/panel");
   }
 
-  if (!context.current) {
+  if (!context.current && !context.clientProfile) {
     return (
       <Card padding="lg" className="space-y-4 text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-mint/15 text-mint-hover dark:text-mint">
@@ -97,7 +98,7 @@ export default async function BusinessAccountPage() {
   }
 
   const client = context.clientProfile;
-  const supabase = await createClient();
+  const supabase = context.current ? await createClient() : createAdminClient();
 
   let orders: B2BOrder[] = [];
   let itemsByOrder = new Map<string, B2BOrderItem[]>();
@@ -398,16 +399,17 @@ export default async function BusinessAccountPage() {
           <BusinessClientProfileButton
             initialData={{
               businessName:
-                client?.business_name ?? context.current.profile?.full_name ?? "",
+                client?.business_name ?? context.current?.profile?.full_name ?? "",
               contactName:
-                client?.contact_name ?? context.current.profile?.full_name ?? "",
-              phone: client?.phone ?? context.current.profile?.phone ?? "",
+                client?.contact_name ?? context.current?.profile?.full_name ?? "",
+              phone: client?.phone ?? context.current?.profile?.phone ?? "",
               rif: client?.rif ?? "",
-              address: client?.address ?? context.current.profile?.address ?? "",
+              address: client?.address ?? context.current?.profile?.address ?? "",
               defaultRequiresIva: Boolean(client?.default_requires_iva),
               businessType: normalizeB2BBusinessType(client?.business_type),
             }}
             buttonLabel={client ? "Mis datos" : "Completar ficha"}
+            canCreateAccount={!context.current && Boolean(client && !client.user_id)}
           />
           {client && (
             <Badge variant={totalPendingUsd > 0 ? "warning" : "success"}>
@@ -433,11 +435,11 @@ export default async function BusinessAccountPage() {
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <BusinessClientProfileButton
               initialData={{
-                businessName: context.current.profile?.full_name ?? "",
-                contactName: context.current.profile?.full_name ?? "",
-                phone: context.current.profile?.phone ?? "",
+                businessName: context.current?.profile?.full_name ?? "",
+                contactName: context.current?.profile?.full_name ?? "",
+                phone: context.current?.profile?.phone ?? "",
                 rif: "",
-                address: context.current.profile?.address ?? "",
+                address: context.current?.profile?.address ?? "",
                 defaultRequiresIva: false,
                 businessType: "general",
               }}
