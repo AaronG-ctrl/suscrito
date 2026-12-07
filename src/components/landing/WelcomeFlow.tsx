@@ -10,15 +10,27 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 interface WelcomeFlowProps {
   autoRedirect?: boolean;
+  isBusiness?: boolean;
+  initialRedirectPath?: string | null;
 }
 
-export function WelcomeFlow({ autoRedirect = false }: WelcomeFlowProps) {
+export function WelcomeFlow({
+  autoRedirect = false,
+  isBusiness = false,
+  initialRedirectPath = null,
+}: WelcomeFlowProps) {
   const router = useRouter();
   const [stage, setStage] = useState<"cover" | "overview">("cover");
   const [isRedirecting, setIsRedirecting] = useState(autoRedirect);
+  const [isBusinessMode, setIsBusinessMode] = useState(isBusiness);
 
   useEffect(() => {
     if (!autoRedirect) return;
+    if (initialRedirectPath) {
+      router.replace(initialRedirectPath);
+      return;
+    }
+
     let cancelled = false;
 
     async function redirectToHome() {
@@ -27,6 +39,7 @@ export function WelcomeFlow({ autoRedirect = false }: WelcomeFlowProps) {
         if (!res.ok) throw new Error("Failed to resolve home path");
         const data = (await res.json()) as { path?: string | null };
         if (!cancelled && data.path) {
+          setIsBusinessMode(data.path.startsWith("/business"));
           router.replace(data.path);
           return;
         }
@@ -42,7 +55,7 @@ export function WelcomeFlow({ autoRedirect = false }: WelcomeFlowProps) {
     return () => {
       cancelled = true;
     };
-  }, [autoRedirect, router]);
+  }, [autoRedirect, initialRedirectPath, router]);
 
   if (stage === "cover") {
     return (
@@ -63,15 +76,33 @@ export function WelcomeFlow({ autoRedirect = false }: WelcomeFlowProps) {
             <SuscritoLogo variant="icon" theme="dark" size="2xl" animated />
           </div>
 
-          <h1 className="animate-rise-1 text-5xl font-extrabold tracking-[-0.035em] text-white sm:text-6xl">
-            Suscrito
-          </h1>
+          <div className="animate-rise-1 flex items-center justify-center gap-2.5 sm:gap-3">
+            <h1 className="text-5xl font-extrabold tracking-[-0.035em] text-white sm:text-6xl">
+              Suscrito
+            </h1>
+            {isBusinessMode && (
+              <span className="rounded-xl border border-mint/30 bg-mint/15 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-mint shadow-[0_0_24px_-6px_rgba(0,212,178,0.5)] sm:text-sm">
+                Business
+              </span>
+            )}
+          </div>
 
           <p className="animate-rise-2 mt-4 max-w-[300px] text-[1.4rem] font-semibold leading-[1.25] tracking-[-0.015em] text-slate-200 [text-wrap:balance] sm:max-w-md sm:text-[1.65rem]">
-            Tu hogar en{" "}
-            <span className="bg-gradient-to-r from-[#00D4B2] to-[#7EEBD8] bg-clip-text text-transparent">
-              piloto automático.
-            </span>
+            {isBusinessMode ? (
+              <>
+                Negocio en modo{" "}
+                <span className="bg-gradient-to-r from-[#00D4B2] to-[#7EEBD8] bg-clip-text text-transparent">
+                  piloto automático.
+                </span>
+              </>
+            ) : (
+              <>
+                Tu hogar en{" "}
+                <span className="bg-gradient-to-r from-[#00D4B2] to-[#7EEBD8] bg-clip-text text-transparent">
+                  piloto automático.
+                </span>
+              </>
+            )}
           </p>
         </div>
 

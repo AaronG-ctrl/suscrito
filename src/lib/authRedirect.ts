@@ -118,3 +118,25 @@ export async function resolvePreferredReturnPath(
 
   return resolveAuthenticatedHomePath(supabase, userId, role);
 }
+
+/**
+ * Resolves the preferred home path for an authenticated user by reading their
+ * profile role (falling back to auth metadata) and validating `savedRoute`.
+ */
+export async function resolveUserHomePath(
+  supabase: SupabaseClient,
+  user: { id: string; user_metadata?: Record<string, unknown> },
+  savedRoute?: string | null
+): Promise<string> {
+  const { data: profile } = await supabase
+    .from("users")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle<{ role: UserRole }>();
+
+  const role: UserRole =
+    profile?.role ??
+    ((user.user_metadata?.role as UserRole | undefined) || "cliente");
+
+  return resolvePreferredReturnPath(supabase, user.id, role, savedRoute);
+}
