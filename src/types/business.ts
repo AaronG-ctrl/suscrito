@@ -259,6 +259,7 @@ export interface B2BOrder {
   delivery_address: string | null;
   delivery_pin: string;
   due_date: string | null;
+  credit_days?: number | null;
   delivered_at: string | null;
   route_id: string | null;
   notes: string | null;

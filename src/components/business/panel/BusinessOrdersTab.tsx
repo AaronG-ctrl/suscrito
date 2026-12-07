@@ -409,10 +409,29 @@ export function BusinessOrdersTab({
                           ? `Factura +${Number(order.iva_pct).toFixed(0)}% IVA`
                           : "Nota de entrega"}{" "}
                         · {B2B_PAYMENT_MODALITY_LABELS[order.payment_modality]}
+                        {order.payment_modality === "CREDITO" &&
+                        order.due_date &&
+                        balanceUsd > 0
+                          ? ` · Vence ${formatDateShort(order.due_date)}`
+                          : ""}
                         {!isToQuote && formatB2BAppliedRate(order)
                           ? ` · ${formatB2BAppliedRate(order)}`
                           : ""}
                       </p>
+                      {order.notes && (
+                        <p className="mt-0.5 text-[11px] font-medium text-ocean dark:text-slate-200">
+                          {order.notes}
+                        </p>
+                      )}
+                      {order.items.length === 0 &&
+                        !isToQuote &&
+                        order.includes_iva && (
+                          <p className="mt-0.5 text-[11px] text-secondary">
+                            Base {formatUsd(order.subtotal_usd)} + IVA (
+                            {Number(order.iva_pct).toFixed(0)}%){" "}
+                            {formatUsd(order.iva_amount_usd)}
+                          </p>
+                        )}
                     </div>
 
                     <div className="flex flex-wrap gap-1.5">

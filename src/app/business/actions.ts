@@ -269,7 +269,7 @@ export async function createB2BOrderAction(
             rif,
             address: deliveryAddress,
             default_requires_iva: Boolean(payload.includesIva),
-            payment_terms_days: 7,
+            payment_terms_days: 14,
             active: true,
           })
           .select("*")
@@ -460,7 +460,7 @@ export async function respondToB2BQuoteAction(payload: {
     const { data: order } = await admin
       .from("b2b_orders")
       .select(
-        "id, order_number, client_id, delivery_status, payment_modality, delivery_pin, total_usd"
+        "id, order_number, client_id, delivery_status, payment_modality, delivery_pin, total_usd, credit_days"
       )
       .eq("id", orderId)
       .maybeSingle<
@@ -473,6 +473,7 @@ export async function respondToB2BQuoteAction(payload: {
           | "payment_modality"
           | "delivery_pin"
           | "total_usd"
+          | "credit_days"
         >
       >();
 
@@ -507,7 +508,10 @@ export async function respondToB2BQuoteAction(payload: {
         order.payment_modality === "CREDITO"
           ? addDaysToIsoDate(
               getCaracasTodayIso(),
-              Math.max(1, Number(client.payment_terms_days || 7))
+              Math.max(
+                1,
+                Number(order.credit_days || client.payment_terms_days || 14)
+              )
             )
           : null;
 
@@ -682,7 +686,7 @@ export async function registerB2BClientAction(payload: {
         phone,
         business_type: normalizedType,
         default_requires_iva: false,
-        payment_terms_days: 7,
+        payment_terms_days: 14,
         active: true,
       });
 
@@ -812,7 +816,7 @@ export async function updateOwnB2BClientProfileAction(payload: {
           address: payload.address?.trim() || null,
           default_requires_iva: Boolean(payload.defaultRequiresIva),
           business_type: nextBusinessType ?? "general",
-          payment_terms_days: 7,
+          payment_terms_days: 14,
           active: true,
         });
 

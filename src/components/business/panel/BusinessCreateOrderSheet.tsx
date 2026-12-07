@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { createB2BOrderForClientAction } from "@/app/business/panel/actions";
+import { BusinessCreditDaysSelector } from "@/components/business/BusinessCreditDaysSelector";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
 import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
 import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -49,6 +50,7 @@ export function BusinessCreateOrderSheet({
   const [orderIva, setOrderIva] = useState(false);
   const [orderModality, setOrderModality] =
     useState<B2BPaymentModality>("CONTRA_ENTREGA");
+  const [orderCreditDays, setOrderCreditDays] = useState(14);
   const [orderRateType, setOrderRateType] = useState<B2BRateType>("USD");
   const [orderCustomRate, setOrderCustomRate] = useState("");
   const [orderNotes, setOrderNotes] = useState("");
@@ -62,6 +64,9 @@ export function BusinessCreateOrderSheet({
     setOrderClientId(targetClient?.id ?? "");
     setOrderIva(Boolean(targetClient?.default_requires_iva));
     setOrderModality("CONTRA_ENTREGA");
+    setOrderCreditDays(
+      Math.max(1, Number(targetClient?.payment_terms_days || 14))
+    );
     setOrderRateType(
       normalizeB2BRateType(targetClient?.preferred_rate_type || "USD")
     );
@@ -163,6 +168,7 @@ export function BusinessCreateOrderSheet({
       items,
       includesIva: orderIva,
       paymentModality: orderModality,
+      creditDays: orderModality === "CREDITO" ? orderCreditDays : undefined,
       rateType: orderRateType,
       customRateBs:
         orderRateType === "CUSTOM" &&
@@ -200,6 +206,7 @@ export function BusinessCreateOrderSheet({
             const cl = clients.find((c) => c.id === id);
             if (cl) {
               setOrderIva(Boolean(cl.default_requires_iva));
+              setOrderCreditDays(Math.max(1, Number(cl.payment_terms_days || 14)));
               setOrderRateType(
                 normalizeB2BRateType(cl.preferred_rate_type || "USD")
               );
@@ -364,6 +371,13 @@ export function BusinessCreateOrderSheet({
               </option>
             ))}
           </select>
+
+          {orderModality === "CREDITO" && (
+            <BusinessCreditDaysSelector
+              creditDays={orderCreditDays}
+              onChangeCreditDays={setOrderCreditDays}
+            />
+          )}
 
           <BusinessRateSelector
             value={orderRateType}
