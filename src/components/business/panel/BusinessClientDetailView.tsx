@@ -223,23 +223,24 @@ export function BusinessClientDetailView({
           )}
 
           {pendingUsd > 0 && (
-            <Button
-              variant="primary"
-              size="sm"
+            <button
+              type="button"
               onClick={() => onOpenPayment(null)}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-amber-500/40 px-2.5 text-xs font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/30"
             >
               <CreditCard className="h-3.5 w-3.5" />
-              Registrar abono
-            </Button>
+              <span>Abono</span>
+            </button>
           )}
 
           <Button
-            variant={pendingUsd > 0 ? "outline" : "primary"}
+            variant="outline"
             size="sm"
+            className="h-8"
             onClick={onOpenCreateOrder}
           >
             <Plus className="h-3.5 w-3.5" />
-            Crear pedido
+            Pedido
           </Button>
 
           <button

@@ -482,11 +482,15 @@ export function BusinessClientsTab({
               const activeFollowup = followupsByClientId.get(client.id);
 
               return (
-                <Card key={client.id} padding="sm" className="space-y-2.5">
+                <Card
+                  key={client.id}
+                  padding="sm"
+                  className="space-y-2.5 transition-colors hover:border-mint/60 hover:bg-slate-50/70 dark:hover:border-mint/50 dark:hover:bg-slate-800/40"
+                >
                   <button
                     type="button"
                     onClick={() => setSelectedClientId(client.id)}
-                    className="flex w-full items-start justify-between gap-3 text-left transition-opacity hover:opacity-85"
+                    className="group flex w-full items-start justify-between gap-3 text-left"
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -533,7 +537,7 @@ export function BusinessClientsTab({
                           {formatUsd(pending)}
                         </p>
                       </div>
-                      <ChevronRight className="h-4 w-4 text-secondary" />
+                      <ChevronRight className="h-4 w-4 text-secondary transition-transform group-hover:translate-x-0.5 group-hover:text-ocean dark:group-hover:text-slate-100" />
                     </div>
                   </button>
 
