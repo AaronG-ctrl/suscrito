@@ -3,11 +3,11 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Bell,
   Calendar,
   Clock,
   MessageCircle,
   Navigation,
+  Plus,
   Search,
   X,
 } from "lucide-react";
@@ -61,12 +61,12 @@ interface BusinessOrdersTabProps {
   followups: B2BClientFollowup[];
   rateSnapshot: B2BRateSnapshot;
   appOrigin: string;
-  remindersAlertCount: number;
   gpsStartingId: string | null;
   onOpenReminders: (
     tab?: ReminderSheetTab,
     clientId?: string | null
   ) => void;
+  onOpenCreateFollowup: () => void;
   onOpenQuote: (order: PanelOrderRow) => void;
   onStartGps: (order: PanelOrderRow) => void;
 }
@@ -113,9 +113,9 @@ export function BusinessOrdersTab({
   followups,
   rateSnapshot,
   appOrigin,
-  remindersAlertCount,
   gpsStartingId,
   onOpenReminders,
+  onOpenCreateFollowup,
   onOpenQuote,
   onStartGps,
 }: BusinessOrdersTabProps) {
@@ -598,19 +598,15 @@ export function BusinessOrdersTab({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onOpenReminders("seguimientos", null)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={onOpenCreateFollowup}
+            disabled={clients.length === 0}
           >
-            <Bell className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-            <span>Bandeja WA</span>
-            {remindersAlertCount > 0 && (
-              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                {remindersAlertCount}
-              </span>
-            )}
-          </button>
+            <Plus className="h-3.5 w-3.5" />
+            Seguimiento
+          </Button>
         </div>
 
         <div
@@ -726,13 +722,6 @@ export function BusinessOrdersTab({
                   <h2 className="text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
                     Seguimientos ({totalFollowupsCount})
                   </h2>
-                  <button
-                    type="button"
-                    onClick={() => onOpenReminders("seguimientos", null)}
-                    className="text-[11px] font-semibold text-mint-hover hover:underline dark:text-mint"
-                  >
-                    Configurar todos →
-                  </button>
                 </div>
 
                 {quotedPendingOrders.length > 0 && (

@@ -147,6 +147,7 @@ export function BusinessPanelClient({
   const [remindersClientId, setRemindersClientId] = useState<string | null>(
     null
   );
+  const [remindersOpenForm, setRemindersOpenForm] = useState(false);
   const [pinTarget, setPinTarget] = useState<B2BPinTarget | null>(null);
   const [navTarget, setNavTarget] = useState<B2BNavTarget | null>(null);
   const [gpsStartingId, setGpsStartingId] = useState<string | null>(null);
@@ -182,10 +183,12 @@ export function BusinessPanelClient({
 
   function openRemindersSheet(
     tab: ReminderSheetTab = "seguimientos",
-    clientId: string | null = null
+    clientId: string | null = null,
+    openForm = false
   ) {
     setRemindersInitialTab(tab);
     setRemindersClientId(clientId);
+    setRemindersOpenForm(openForm);
     setRemindersOpen(true);
   }
 
@@ -327,10 +330,12 @@ export function BusinessPanelClient({
           followups={followupList}
           rateSnapshot={rateSnapshot}
           appOrigin={appOrigin}
-          remindersAlertCount={remindersAlertCount}
           gpsStartingId={gpsStartingId}
           onOpenReminders={(tab = "seguimientos", clientId = null) =>
-            openRemindersSheet(tab, clientId)
+            openRemindersSheet(tab, clientId, false)
+          }
+          onOpenCreateFollowup={() =>
+            openRemindersSheet("seguimientos", null, true)
           }
           onOpenQuote={(order) => setQuoteOrder(order)}
           onStartGps={handleStartGpsForOrder}
@@ -423,6 +428,7 @@ export function BusinessPanelClient({
         onFollowupsChange={setFollowupList}
         initialTab={remindersInitialTab}
         preselectedClientId={remindersClientId}
+        openCreateForm={remindersOpenForm}
         tasaBcvUsd={rateSnapshot.tasaBcv}
         tasaBcvEur={rateSnapshot.tasaBcvEur}
         rateMode="USD"
