@@ -178,6 +178,9 @@ export interface B2BAutoRepeatOrder {
   orderNumber: number;
   includesIva: boolean;
   paymentModality: B2BPaymentModality;
+  scheduledDeliveryDate?: string | null;
+  deliveryAddress?: string | null;
+  notes?: string | null;
   items: Array<{ productId: string; qty: number }>;
 }
 
@@ -193,6 +196,7 @@ interface BusinessCatalogViewProps {
   initialClientData?: InitialB2BClientData | null;
   lastOrder?: B2BLastOrderSummary | null;
   autoRepeatOrder?: B2BAutoRepeatOrder | null;
+  editQuoteOrder?: B2BAutoRepeatOrder | null;
   catalogPricesById?: Record<string, number> | null;
   catalogRate?: { rateBs: number; shortLabel: string } | null;
 }
@@ -217,6 +221,7 @@ export function BusinessCatalogView({
   initialClientData,
   lastOrder,
   autoRepeatOrder,
+  editQuoteOrder,
   catalogPricesById,
   catalogRate,
 }: BusinessCatalogViewProps) {
@@ -303,18 +308,39 @@ export function BusinessCatalogView({
     return map;
   }, [products]);
 
+  const hydratedSourceRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (autoRepeatOrder && autoRepeatOrder.items.length > 0) {
+    const prefillOrder = editQuoteOrder ?? autoRepeatOrder;
+    const hydrationKey = prefillOrder
+      ? `${editQuoteOrder ? "edit" : "repeat"}:${prefillOrder.id}`
+      : "local";
+
+    if (hydratedSourceRef.current === hydrationKey) {
+      return;
+    }
+    hydratedSourceRef.current = hydrationKey;
+
+    if (prefillOrder && prefillOrder.items.length > 0) {
       const nextCart: Record<string, number> = {};
-      for (const item of autoRepeatOrder.items) {
+      for (const item of prefillOrder.items) {
         if (productsById.has(item.productId) && item.qty > 0) {
           nextCart[item.productId] = Math.min(500, Math.round(item.qty));
         }
       }
       if (Object.keys(nextCart).length > 0) {
         setCart(nextCart);
-        setIncludesIva(autoRepeatOrder.includesIva);
-        setPaymentModality(autoRepeatOrder.paymentModality);
+        setIncludesIva(prefillOrder.includesIva);
+        setPaymentModality(prefillOrder.paymentModality);
+        if (prefillOrder.scheduledDeliveryDate) {
+          setScheduledDeliveryDate(prefillOrder.scheduledDeliveryDate);
+        }
+        if (prefillOrder.deliveryAddress) {
+          setDeliveryAddress(prefillOrder.deliveryAddress);
+        }
+        if (prefillOrder.notes) {
+          setNotes(prefillOrder.notes);
+        }
         setSubmittedOrder(null);
         setCheckoutOpen(true);
         setCartHydrated(true);
@@ -339,7 +365,7 @@ export function BusinessCatalogView({
       // Ignore invalid localStorage payload
     }
     setCartHydrated(true);
-  }, [autoRepeatOrder, productsById]);
+  }, [autoRepeatOrder, editQuoteOrder, productsById]);
 
   useEffect(() => {
     if (!cartHydrated) return;
@@ -593,6 +619,7 @@ export function BusinessCatalogView({
       deliveryAddress,
       scheduledDeliveryDate,
       notes,
+      replaceOrderId: editQuoteOrder?.id ?? null,
     });
 
     setSubmitting(false);
@@ -613,7 +640,16 @@ export function BusinessCatalogView({
     });
     setCart({});
     setNotes("");
-    router.refresh();
+    try {
+      window.localStorage.removeItem(CART_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    if (editQuoteOrder || autoRepeatOrder) {
+      router.replace("/business");
+    } else {
+      router.refresh();
+    }
   }
 
   const activeRepeatItemsCount =
@@ -1057,6 +1093,20 @@ export function BusinessCatalogView({
           </div>
         ) : (
           <div className="max-h-[74dvh] space-y-4 overflow-y-auto pr-0.5">
+            {editQuoteOrder && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300/80 bg-amber-50/80 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
+                <span>
+                  Editando cotización #{String(editQuoteOrder.orderNumber).padStart(3, "0")}. Al enviar, la anterior se descartará.
+                </span>
+                <Link
+                  href="/business"
+                  className="shrink-0 font-bold underline"
+                >
+                  Cancelar
+                </Link>
+              </div>
+            )}
+
             {/* Lista de ítems */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">

@@ -310,19 +310,40 @@ export default async function BusinessAccountPage() {
         )}
 
         {isToQuote ? (
-          <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
-            {supplier?.name ?? "Insumos Fasano"} está revisando tu solicitud para confirmar los precios.
+          <div className="space-y-2">
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
+              {supplier?.name ?? "Insumos Fasano"} está revisando tu solicitud para confirmar los precios.
+            </div>
+            <div className="flex justify-end">
+              <Link
+                href={`/business?editQuote=${order.id}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              >
+                Editar cotización
+              </Link>
+            </div>
           </div>
         ) : isQuoted ? (
-          <BusinessQuoteDecisionActions
-            orderId={order.id}
-            orderNumber={order.order_number}
-            totalUsd={Number(order.total_usd || 0)}
-            totalBs={orderTotalBs}
-            supplierName={supplier?.name ?? "Insumos Fasano"}
-            businessName={client.business_name}
-            whatsappChannels={whatsappChannels}
-          />
+          <div className="space-y-2.5">
+            <BusinessQuoteDecisionActions
+              key={order.id}
+              orderId={order.id}
+              orderNumber={order.order_number}
+              totalUsd={Number(order.total_usd || 0)}
+              totalBs={orderTotalBs}
+              supplierName={supplier?.name ?? "Insumos Fasano"}
+              businessName={client.business_name}
+              whatsappChannels={whatsappChannels}
+            />
+            <div className="flex justify-end">
+              <Link
+                href={`/business?editQuote=${order.id}`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              >
+                Editar productos o entrega
+              </Link>
+            </div>
+          </div>
         ) : isRejected ? (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-xs dark:border-slate-800">
             <span className="font-medium text-secondary">

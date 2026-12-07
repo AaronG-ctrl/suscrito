@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, MessageCircle, Minus, Plus, Trash2 } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, MessageCircle, Minus, Pencil, Plus, Trash2 } from "lucide-react";
 import { confirmB2BOrderQuoteAction } from "@/app/business/panel/actions";
 import { BusinessCreditDaysSelector } from "@/components/business/BusinessCreditDaysSelector";
 import { BusinessDeliveryDateSelector } from "@/components/business/BusinessDeliveryDateSelector";
@@ -26,7 +26,10 @@ import {
   resolveClientBusinessUrl,
 } from "@/lib/b2bWhatsapp";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
-import { formatB2BOrderNumber } from "@/types/business";
+import {
+  B2B_PAYMENT_MODALITY_LABELS,
+  formatB2BOrderNumber,
+} from "@/types/business";
 
 interface QuoteDraftLine {
   itemId: string;
@@ -87,11 +90,13 @@ export function BusinessQuoteEditorSheet({
   const [customRateInput, setCustomRateInput] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
   const [updateCatalogPrices, setUpdateCatalogPrices] = useState(false);
+  const [editingConditions, setEditingConditions] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedSummary, setSavedSummary] = useState<SavedQuoteSummary | null>(
     null
   );
+  const lastOrderIdRef = useRef<string | null>(null);
 
   const productsById = useMemo(() => {
     const map = new Map<string, PanelProductRow>();
@@ -101,10 +106,17 @@ export function BusinessQuoteEditorSheet({
 
   useEffect(() => {
     if (!order) {
+      lastOrderIdRef.current = null;
       setSavedSummary(null);
+      setEditingConditions(false);
       setError(null);
       return;
     }
+
+    if (lastOrderIdRef.current === order.id) {
+      return;
+    }
+    lastOrderIdRef.current = order.id;
 
     const initialLines: QuoteDraftLine[] = order.items.map((item) => {
       const catProd = item.product_id
@@ -150,6 +162,7 @@ export function BusinessQuoteEditorSheet({
     );
     setQuoteNotes(order.quote_notes ?? "");
     setUpdateCatalogPrices(false);
+    setEditingConditions(false);
     setError(null);
     setSavedSummary(null);
   }, [order, productsById]);
@@ -505,32 +518,110 @@ export function BusinessQuoteEditorSheet({
             })}
           </div>
 
-          {/* IVA + Totales en vivo */}
-          <BusinessIvaSummaryCard
-            includesIva={includesIva}
-            onChangeIncludesIva={setIncludesIva}
-            ivaPct={effectiveIvaPct}
-            subtotalUsd={liveTotals.subtotalUsd}
-            subtotalBs={liveTotals.subtotalBs}
-            ivaUsd={liveTotals.ivaUsd}
-            ivaBs={liveTotals.ivaBs}
-            totalUsd={liveTotals.totalUsd}
-            totalBs={liveTotals.totalBs}
-            totalLabel="Total presupuesto"
-          />
+          {/* Condiciones elegidas por el cliente (solo lectura por defecto) */}
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1 text-xs">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-secondary">
+                  Condiciones elegidas por el cliente
+                </p>
+                <p className="font-semibold text-ocean dark:text-slate-100">
+                  {includesIva
+                    ? `Factura fiscal (+${effectiveIvaPct.toFixed(0)}% IVA)`
+                    : "Nota de entrega (sin IVA)"}{" "}
+                  ·{" "}
+                  {order
+                    ? B2B_PAYMENT_MODALITY_LABELS[order.payment_modality]
+                    : ""}
+                  {order?.payment_modality === "CREDITO"
+                    ? ` (${creditDays} días)`
+                    : ""}
+                </p>
+                <p className="text-[11px] text-secondary">
+                  Entrega solicitada:{" "}
+                  <strong className="text-ocean dark:text-slate-200">
+                    {scheduledDeliveryDate}
+                  </strong>
+                  {order?.delivery_address
+                    ? ` · ${order.delivery_address}`
+                    : ""}
+                </p>
+                {order?.notes && (
+                  <p className="text-[11px] text-secondary">
+                    Nota del cliente: {order.notes}
+                  </p>
+                )}
+              </div>
 
-          {order?.payment_modality === "CREDITO" && (
-            <BusinessCreditDaysSelector
-              creditDays={creditDays}
-              onChangeCreditDays={setCreditDays}
-              label="Plazo de crédito"
-            />
+              <button
+                type="button"
+                onClick={() => setEditingConditions((v) => !v)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+              >
+                <Pencil className="h-3 w-3" />
+                {editingConditions ? "Listo" : "Editar"}
+              </button>
+            </div>
+
+            {editingConditions && (
+              <div className="mt-3 space-y-2.5 border-t border-slate-200/80 pt-3 dark:border-slate-800">
+                <BusinessIvaSummaryCard
+                  includesIva={includesIva}
+                  onChangeIncludesIva={setIncludesIva}
+                  ivaPct={effectiveIvaPct}
+                  subtotalUsd={liveTotals.subtotalUsd}
+                  subtotalBs={liveTotals.subtotalBs}
+                  ivaUsd={liveTotals.ivaUsd}
+                  ivaBs={liveTotals.ivaBs}
+                  totalUsd={liveTotals.totalUsd}
+                  totalBs={liveTotals.totalBs}
+                  totalLabel="Total presupuesto"
+                />
+
+                {order?.payment_modality === "CREDITO" && (
+                  <BusinessCreditDaysSelector
+                    creditDays={creditDays}
+                    onChangeCreditDays={setCreditDays}
+                    label="Plazo de crédito"
+                  />
+                )}
+
+                <BusinessDeliveryDateSelector
+                  value={scheduledDeliveryDate}
+                  onChange={setScheduledDeliveryDate}
+                />
+              </div>
+            )}
+          </div>
+
+          {!editingConditions && (
+            <div className="rounded-xl border border-mint/40 bg-mint/10 px-3.5 py-2.5 text-xs dark:border-mint/30 dark:bg-mint/10">
+              <div className="flex items-center justify-between text-secondary">
+                <span>Subtotal</span>
+                <span className="price font-semibold text-ocean dark:text-slate-100">
+                  {formatUsd(liveTotals.subtotalUsd)} ·{" "}
+                  {formatBs(liveTotals.subtotalBs)}
+                </span>
+              </div>
+              {includesIva && (
+                <div className="mt-0.5 flex items-center justify-between text-secondary">
+                  <span>IVA ({effectiveIvaPct.toFixed(0)}%)</span>
+                  <span className="price font-semibold text-ocean dark:text-slate-100">
+                    {formatUsd(liveTotals.ivaUsd)} · {formatBs(liveTotals.ivaBs)}
+                  </span>
+                </div>
+              )}
+              <div className="mt-1 flex items-center justify-between border-t border-mint/30 pt-1">
+                <span className="font-bold text-ocean dark:text-slate-100">
+                  Total presupuesto
+                </span>
+                <span className="price text-sm font-extrabold text-ocean dark:text-mint">
+                  {formatUsd(liveTotals.totalUsd)} ·{" "}
+                  {formatBs(liveTotals.totalBs)}
+                </span>
+              </div>
+            </div>
           )}
-
-          <BusinessDeliveryDateSelector
-            value={scheduledDeliveryDate}
-            onChange={setScheduledDeliveryDate}
-          />
 
           <input
             type="text"
@@ -550,12 +641,6 @@ export function BusinessQuoteEditorSheet({
             />
             Actualizar también el precio base en el catálogo
           </label>
-
-          {order?.notes && (
-            <p className="rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11px] text-secondary dark:border-slate-800 dark:bg-slate-900/50">
-              Nota del cliente: {order.notes}
-            </p>
-          )}
 
           {error && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">

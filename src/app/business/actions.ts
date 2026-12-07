@@ -37,6 +37,7 @@ export interface CreateB2BOrderPayload {
   deliveryAddress: string;
   scheduledDeliveryDate?: string | null;
   notes?: string;
+  replaceOrderId?: string | null;
 }
 
 export interface CreateB2BOrderResult {
@@ -422,6 +423,20 @@ export async function createB2BOrderAction(
 
     if (costsInsertErr) {
       console.error("[B2B createB2BOrderAction][item_costs]", costsInsertErr);
+    }
+
+    const replaceOrderId = payload.replaceOrderId?.trim();
+    if (replaceOrderId && replaceOrderId !== createdOrder.id) {
+      await admin
+        .from("b2b_orders")
+        .update({
+          delivery_status: "CANCELADO",
+          payment_status: "ANULADO",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", replaceOrderId)
+        .eq("client_id", clientRecord.id)
+        .in("delivery_status", ["POR_COTIZAR", "COTIZADO"]);
     }
 
     revalidatePath("/business");

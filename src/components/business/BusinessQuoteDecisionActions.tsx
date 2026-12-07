@@ -53,9 +53,11 @@ export function BusinessQuoteDecisionActions({
 
     if (!res.ok) {
       setError(res.error || "No se pudo procesar tu respuesta.");
+      router.refresh();
       return;
     }
 
+    setConfirmReject(false);
     setResultState({
       decision,
       deliveryPin: res.deliveryPin,
