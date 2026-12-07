@@ -255,17 +255,42 @@ export function BusinessCatalogView({
     getCaracasTodayIso()
   );
   const [notes, setNotes] = useState("");
+  const savedBusinessName = initialClientData?.businessName?.trim() ?? "";
+  const savedPhone = initialClientData?.phone?.trim() ?? "";
+  const savedAddress = initialClientData?.address?.trim() ?? "";
+  const hasAnySavedClientInfo = Boolean(
+    savedBusinessName ||
+      savedPhone ||
+      savedAddress ||
+      initialClientData?.contactName?.trim() ||
+      initialClientData?.rif?.trim()
+  );
+
   const [editingClientDetails, setEditingClientDetails] = useState<boolean>(
-    () =>
-      !Boolean(
-        initialClientData?.businessName?.trim() &&
-          initialClientData?.phone?.trim() &&
-          initialClientData?.address?.trim()
-      )
+    () => !hasAnySavedClientInfo
   );
   const hasCompleteClientProfile = Boolean(
     businessName.trim() && phone.trim() && deliveryAddress.trim()
   );
+
+  useEffect(() => {
+    if (!initialClientData || editingClientDetails) return;
+    if (initialClientData.businessName) {
+      setBusinessName(initialClientData.businessName);
+    }
+    if (initialClientData.contactName) {
+      setContactName((prev) => prev || initialClientData.contactName);
+    }
+    if (initialClientData.phone) {
+      setPhone((prev) => prev || initialClientData.phone);
+    }
+    if (initialClientData.rif) {
+      setRif((prev) => prev || initialClientData.rif);
+    }
+    if (initialClientData.address) {
+      setDeliveryAddress((prev) => prev || initialClientData.address);
+    }
+  }, [initialClientData, editingClientDetails]);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -1175,28 +1200,75 @@ export function BusinessCatalogView({
 
             {isAuthenticated ? (
               <form onSubmit={handleConfirmOrder} className="space-y-2.5">
-                {!editingClientDetails && hasCompleteClientProfile ? (
-                  <div className="flex items-start justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/50">
-                    <div className="min-w-0 space-y-0.5 text-xs">
-                      <p className="truncate font-bold text-ocean dark:text-slate-100">
-                        Entregar a: {businessName}
-                        <span className="font-medium text-secondary">
-                          {" "}
-                          · {phone}
-                        </span>
-                      </p>
-                      <p className="truncate text-[11px] text-secondary">
-                        {stripGpsFromAddress(deliveryAddress)}
-                        {rif.trim() ? ` · RIF ${rif.trim()}` : ""}
-                      </p>
+                {!editingClientDetails && hasAnySavedClientInfo ? (
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/50">
+                      <div className="min-w-0 space-y-0.5 text-xs">
+                        <p className="truncate font-bold text-ocean dark:text-slate-100">
+                          Entregar a: {businessName || "Tu comercio"}
+                          {phone.trim() && (
+                            <span className="font-medium text-secondary">
+                              {" "}
+                              · {phone.trim()}
+                            </span>
+                          )}
+                        </p>
+                        <p className="truncate text-[11px] text-secondary">
+                          {deliveryAddress.trim()
+                            ? stripGpsFromAddress(deliveryAddress)
+                            : "Falta dirección de entrega"}
+                          {rif.trim() ? ` · RIF ${rif.trim()}` : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingClientDetails(true)}
+                        className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                      >
+                        Editar
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setEditingClientDetails(true)}
-                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-                    >
-                      Editar
-                    </button>
+
+                    {(!savedBusinessName || !savedPhone || !savedAddress) && (
+                      <div className="space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/50 p-2.5 dark:border-amber-800/60 dark:bg-amber-950/20">
+                        <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                          Solo falta completar para tu cotización:
+                        </p>
+                        {!savedBusinessName && (
+                          <input
+                            type="text"
+                            required
+                            value={businessName}
+                            onChange={(e) => setBusinessName(e.target.value)}
+                            placeholder="Nombre del comercio *"
+                            aria-label="Nombre del comercio"
+                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          />
+                        )}
+                        {!savedPhone && (
+                          <input
+                            type="tel"
+                            required
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            placeholder="Teléfono / WhatsApp *"
+                            aria-label="Teléfono o WhatsApp"
+                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          />
+                        )}
+                        {!savedAddress && (
+                          <input
+                            type="text"
+                            required
+                            value={deliveryAddress}
+                            onChange={(e) => setDeliveryAddress(e.target.value)}
+                            placeholder="Dirección exacta de entrega en Caracas *"
+                            aria-label="Dirección exacta de entrega"
+                            className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          />
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <>
@@ -1204,7 +1276,7 @@ export function BusinessCatalogView({
                       <p className="text-xs font-bold text-ocean dark:text-slate-100">
                         Datos de tu comercio y entrega
                       </p>
-                      {hasCompleteClientProfile && (
+                      {(hasCompleteClientProfile || hasAnySavedClientInfo) && (
                         <button
                           type="button"
                           onClick={() => setEditingClientDetails(false)}
@@ -1216,15 +1288,21 @@ export function BusinessCatalogView({
                     </div>
 
                     <div className="grid gap-2 sm:grid-cols-2">
-                      <input
-                        type="text"
-                        required
-                        value={businessName}
-                        onChange={(e) => setBusinessName(e.target.value)}
-                        placeholder="Nombre del comercio *"
-                        aria-label="Nombre del comercio"
-                        className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                      />
+                      {savedBusinessName ? (
+                        <div className="flex h-10 items-center rounded-xl border border-slate-200/80 bg-slate-50 px-3 text-xs font-semibold text-ocean dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-100">
+                          {savedBusinessName}
+                        </div>
+                      ) : (
+                        <input
+                          type="text"
+                          required
+                          value={businessName}
+                          onChange={(e) => setBusinessName(e.target.value)}
+                          placeholder="Nombre del comercio *"
+                          aria-label="Nombre del comercio"
+                          className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        />
+                      )}
                       <input
                         type="text"
                         value={contactName}

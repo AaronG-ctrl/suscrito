@@ -6,6 +6,7 @@ import {
   type PanelOrderRow,
   type PanelProductRow,
 } from "@/components/business/BusinessPanelClient";
+import { BusinessLiveSync } from "@/components/business/BusinessLiveSync";
 import type { TeamMemberRow } from "@/components/business/BusinessTeamSheet";
 import { Card } from "@/components/ui/Card";
 import { getB2BRateSnapshot } from "@/lib/bcv";
@@ -335,22 +336,25 @@ export default async function BusinessPanelPage() {
   const followups = (followupRows ?? []) as B2BClientFollowup[];
 
   return (
-    <BusinessPanelClient
-      supplier={supplier}
-      orders={orders}
-      clients={clients}
-      products={products}
-      followups={followups}
-      wholesalers={wholesalers}
-      purchases={purchases}
-      wholesalerPayments={wholesalerPayments}
-      expenses={expenses}
-      itemCosts={itemCosts}
-      kpis={kpis}
-      initialRateSnapshot={rateSnapshot}
-      teamMembers={teamMembers}
-      currentUserId={context.current?.userId ?? ""}
-      canManageTeam={canManageTeam}
-    />
+    <>
+      <BusinessLiveSync scope="supplier" />
+      <BusinessPanelClient
+        supplier={supplier}
+        orders={orders}
+        clients={clients}
+        products={products}
+        followups={followups}
+        wholesalers={wholesalers}
+        purchases={purchases}
+        wholesalerPayments={wholesalerPayments}
+        expenses={expenses}
+        itemCosts={itemCosts}
+        kpis={kpis}
+        initialRateSnapshot={rateSnapshot}
+        teamMembers={teamMembers}
+        currentUserId={context.current?.userId ?? ""}
+        canManageTeam={canManageTeam}
+      />
+    </>
   );
 }

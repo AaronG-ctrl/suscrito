@@ -6,6 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Fixed & Added
+- **Sincronización bidireccional en vivo B2B (`/api/business/sync-version`, `BusinessLiveSync.tsx`):**
+  - Actualización automática sin recargar la página en `/business`, `/business/cuenta` y `/business/panel` cuando se solicitan cotizaciones, se envían precios (`COTIZADO`), se aprueban/rechazan presupuestos, cambian estados de despacho o se registran abonos (compatible con sesiones normales y enlaces mágicos).
+- **Prellenado inteligente y protección de ficha en enlace mágico (`src/app/business/page.tsx`, `BusinessCatalogView.tsx`, `src/app/business/actions.ts`):**
+  - Corregido `initialClientData` para clientes autenticados vía enlace mágico (`/business/acceso/[token]`).
+  - El checkout ahora reutiliza los datos ya guardados del comercio y solicita únicamente los campos obligatorios faltantes (como teléfono o dirección), protegiendo `business_name` para evitar sobrescrituras accidentales en `b2b_clients`.
+
 ### Changed
 - **Iconos diferenciadores en etiquetas de `Seguimientos` (`BusinessOrdersTab.tsx`):**
   - Agregado un ícono específico en cada etiqueta violeta dentro de `Actividad -> Seguimientos` para diferenciarlos visualmente: `FileCheck2` (`Presupuesto listo`), `Receipt` (`Seguimiento de factura por cobrar`), `Sparkles` (`Sugerencia de pedido`), `Repeat` (`Seguimiento para nuevo pedido`) y `Bell` (`Recordatorio único`).
