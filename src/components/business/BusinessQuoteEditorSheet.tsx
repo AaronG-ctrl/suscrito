@@ -4,8 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, MessageCircle, Minus, Plus, Trash2 } from "lucide-react";
 import { confirmB2BOrderQuoteAction } from "@/app/business/panel/actions";
 import { BusinessCreditDaysSelector } from "@/components/business/BusinessCreditDaysSelector";
+import { BusinessDeliveryDateSelector } from "@/components/business/BusinessDeliveryDateSelector";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
 import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
+import { getCaracasTodayIso } from "@/lib/b2bFollowups";
 import type {
   PanelOrderRow,
   PanelProductRow,
@@ -74,6 +76,9 @@ export function BusinessQuoteEditorSheet({
   const [lines, setLines] = useState<QuoteDraftLine[]>([]);
   const [includesIva, setIncludesIva] = useState(false);
   const [creditDays, setCreditDays] = useState(14);
+  const [scheduledDeliveryDate, setScheduledDeliveryDate] = useState(() =>
+    getCaracasTodayIso()
+  );
   const [rateType, setRateType] = useState<B2BRateType>("USD");
   const [customRateInput, setCustomRateInput] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
@@ -124,6 +129,9 @@ export function BusinessQuoteEditorSheet({
         1,
         Number(order.credit_days || order.client?.payment_terms_days || 14)
       )
+    );
+    setScheduledDeliveryDate(
+      order.scheduled_delivery_date || getCaracasTodayIso()
     );
     const initialRateType = normalizeB2BRateType(
       order.exchange_rate_type || order.client?.preferred_rate_type || "USD"
@@ -216,6 +224,7 @@ export function BusinessQuoteEditorSheet({
       orderId: order.id,
       includesIva,
       creditDays: order.payment_modality === "CREDITO" ? creditDays : undefined,
+      scheduledDeliveryDate,
       rateType,
       customRateBs:
         rateType === "CUSTOM" && Number.isFinite(parsedCustom) && parsedCustom > 0
@@ -508,6 +517,11 @@ export function BusinessQuoteEditorSheet({
               label="Plazo de crédito"
             />
           )}
+
+          <BusinessDeliveryDateSelector
+            value={scheduledDeliveryDate}
+            onChange={setScheduledDeliveryDate}
+          />
 
           <input
             type="text"

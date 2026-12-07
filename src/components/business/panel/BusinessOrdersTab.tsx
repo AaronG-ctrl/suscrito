@@ -3,232 +3,594 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BellRing,
-  Check,
-  ClipboardEdit,
-  DollarSign,
+  Bell,
+  Calendar,
+  Clock,
   MessageCircle,
   Navigation,
-  Plus,
   Search,
   X,
 } from "lucide-react";
-import {
-  recordB2BClientPaymentAction,
-  updateB2BOrderDeliveryStatusAction,
-} from "@/app/business/panel/actions";
-import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
+import { updateB2BOrderDeliveryStatusAction } from "@/app/business/panel/actions";
+import type { ReminderSheetTab } from "@/components/business/BusinessRemindersSheet";
 import { Badge } from "@/components/ui/Badge";
-import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
+  addDaysToIsoDate,
+  buildFollowupOutboxFeed,
+  buildHumanFollowupMessage,
+  buildHumanInvoiceFollowupMessage,
+  getCaracasTodayIso,
+  type OutboxItem,
+} from "@/lib/b2bFollowups";
+import {
   formatB2BAppliedRate,
-  normalizeB2BRateType,
   resolveB2BRateValue,
   type B2BRateSnapshot,
-  type B2BRateType,
 } from "@/lib/b2bRates";
 import { buildB2BQuoteWhatsappText } from "@/lib/b2bWhatsapp";
-import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
+import { formatUsd, roundMoney } from "@/lib/pricing";
 import {
   B2B_DELIVERY_STATUS_META,
-  formatB2BOrderNumber,
-  B2B_PAYMENT_METHOD_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
-  isB2BOrderBillable,
+  formatB2BOrderNumber,
   type B2BClient,
+  type B2BClientFollowup,
   type B2BDeliveryStatus,
-  type B2BPaymentMethod,
   type B2BSupplier,
 } from "@/types/business";
+import { BusinessClientPaymentSheet } from "./BusinessClientPaymentSheet";
 import {
-  STANDARD_DELIVERY_STATUSES,
   buildClientWhatsappUrl,
   formatDateShort,
   normalizeText,
-  type OrderFilter,
+  STANDARD_DELIVERY_STATUSES,
   type PanelOrderRow,
+  type PanelProductRow,
 } from "./panelShared";
+
+type ActivityFilter = "TODO" | "COTIZACIONES" | "DESPACHOS" | "SEGUIMIENTOS";
 
 interface BusinessOrdersTabProps {
   supplier: B2BSupplier;
   orders: PanelOrderRow[];
   clients: B2BClient[];
+  products: PanelProductRow[];
+  followups: B2BClientFollowup[];
   rateSnapshot: B2BRateSnapshot;
   appOrigin: string;
   remindersAlertCount: number;
   gpsStartingId: string | null;
-  onOpenReminders: () => void;
-  onOpenCreateOrder: () => void;
+  onOpenReminders: (
+    tab?: ReminderSheetTab,
+    clientId?: string | null
+  ) => void;
   onOpenQuote: (order: PanelOrderRow) => void;
   onStartGps: (order: PanelOrderRow) => void;
+}
+
+function formatScheduleBadge(
+  isoDate: string | null | undefined,
+  createdAt: string,
+  todayIso: string,
+  tomorrowIso: string
+): { label: string; variant: "danger" | "warning" | "info" | "neutral" } {
+  const effectiveIso =
+    isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate)
+      ? isoDate
+      : createdAt.slice(0, 10);
+
+  if (effectiveIso < todayIso) {
+    return { label: `Atrasado · ${formatDateShort(effectiveIso)}`, variant: "danger" };
+  }
+  if (effectiveIso === todayIso) {
+    return { label: "Entrega: Hoy", variant: "warning" };
+  }
+  if (effectiveIso === tomorrowIso) {
+    return { label: "Entrega: Mañana", variant: "info" };
+  }
+  return { label: `Entrega: ${formatDateShort(effectiveIso)}`, variant: "neutral" };
+}
+
+function formatAgeLabel(createdAt: string): string {
+  const diffHours = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(createdAt).getTime()) / 3_600_000)
+  );
+  if (diffHours < 1) return "Hace <1h";
+  if (diffHours < 24) return `Hace ${diffHours}h`;
+  const days = Math.floor(diffHours / 24);
+  return `Hace ${days}d`;
 }
 
 export function BusinessOrdersTab({
   supplier,
   orders,
   clients,
+  products,
+  followups,
   rateSnapshot,
   appOrigin,
   remindersAlertCount,
   gpsStartingId,
   onOpenReminders,
-  onOpenCreateOrder,
   onOpenQuote,
   onStartGps,
 }: BusinessOrdersTabProps) {
   const router = useRouter();
-  const [orderFilter, setOrderFilter] = useState<OrderFilter>("TODOS");
-  const [orderQuery, setOrderQuery] = useState("");
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>("TODO");
+  const [query, setQuery] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [paymentSheet, setPaymentSheet] = useState<{
+    clientId: string;
+    orderId: string;
+  } | null>(null);
 
-  const [paymentOrder, setPaymentOrder] = useState<PanelOrderRow | null>(null);
-  const [payAmountUsd, setPayAmountUsd] = useState("");
-  const [payRateType, setPayRateType] = useState<B2BRateType>("USD");
-  const [payCustomRate, setPayCustomRate] = useState("");
-  const [payMethod, setPayMethod] = useState<B2BPaymentMethod>("PAGO_MOVIL");
-  const [payReference, setPayReference] = useState("");
-  const [payNotes, setPayNotes] = useState("");
-  const [payBusy, setPayBusy] = useState(false);
-  const [payError, setPayError] = useState<string | null>(null);
+  const todayIso = getCaracasTodayIso();
+  const tomorrowIso = addDaysToIsoDate(todayIso, 1);
 
-  const quoteCounts = useMemo(() => {
-    let toQuote = 0;
-    let quoted = 0;
+  const clientsById = useMemo(() => {
+    const map = new Map<string, B2BClient>();
+    for (const c of clients) map.set(c.id, c);
+    return map;
+  }, [clients]);
+
+  const ordersByClientId = useMemo(() => {
+    const map = new Map<string, PanelOrderRow[]>();
     for (const o of orders) {
-      if (o.delivery_status === "POR_COTIZAR") toQuote++;
-      else if (o.delivery_status === "COTIZADO") quoted++;
+      const list = map.get(o.client_id) ?? [];
+      list.push(o);
+      map.set(o.client_id, list);
     }
-    return { toQuote, quoted };
+    return map;
   }, [orders]);
 
-  const filteredOrders = useMemo(() => {
-    const q = normalizeText(orderQuery);
-    return orders.filter((o) => {
-      if (orderFilter === "POR_COTIZAR" && o.delivery_status !== "POR_COTIZAR") {
-        return false;
-      }
-      if (orderFilter === "COTIZADOS" && o.delivery_status !== "COTIZADO") {
-        return false;
-      }
-      if (
-        orderFilter === "POR_COBRAR" &&
-        !(isB2BOrderBillable(o) && o.payment_status !== "PAGADO")
-      ) {
-        return false;
-      }
-      if (
-        orderFilter === "EN_PROCESO" &&
-        o.delivery_status !== "RECIBIDO" &&
-        o.delivery_status !== "PREPARANDO" &&
-        o.delivery_status !== "EN_RUTA"
-      ) {
-        return false;
-      }
-      if (orderFilter === "ENTREGADOS" && o.delivery_status !== "ENTREGADO") {
-        return false;
-      }
-      if (!q) return true;
+  const normalizedQuery = useMemo(() => normalizeText(query), [query]);
 
-      const itemsHay = o.items.map((item) => item.product_name).join(" ");
-      const hay = normalizeText(
-        `${formatB2BOrderNumber(o.order_number)} #${o.order_number} ${o.order_number} ${o.client?.business_name ?? ""} ${o.client?.phone ?? ""} ${itemsHay}`
-      );
-      return hay.includes(q);
+  function matchesOrderQuery(o: PanelOrderRow): boolean {
+    if (!normalizedQuery) return true;
+    const itemsHay = o.items
+      .map((i) => `${i.product_name} ${i.presentation}`)
+      .join(" ");
+    const hay = normalizeText(
+      `${formatB2BOrderNumber(o.order_number)} #${o.order_number} ${o.order_number} ${o.client?.business_name ?? ""} ${o.client?.phone ?? ""} ${o.notes ?? ""} ${itemsHay}`
+    );
+    return hay.includes(normalizedQuery);
+  }
+
+  // 1. Cotizaciones por hacer (POR_COTIZAR) — oldest first
+  const toQuoteOrders = useMemo(() => {
+    return orders
+      .filter((o) => o.delivery_status === "POR_COTIZAR" && matchesOrderQuery(o))
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, normalizedQuery]);
+
+  // 2. Despachos próximos / en progreso (RECIBIDO, PREPARANDO, EN_RUTA)
+  // Chronological by scheduled_delivery_date (fallback created_at date), then oldest created_at first
+  const dispatchOrders = useMemo(() => {
+    return orders
+      .filter(
+        (o) =>
+          (o.delivery_status === "RECIBIDO" ||
+            o.delivery_status === "PREPARANDO" ||
+            o.delivery_status === "EN_RUTA") &&
+          matchesOrderQuery(o)
+      )
+      .sort((a, b) => {
+        const dateA = a.scheduled_delivery_date || a.created_at.slice(0, 10);
+        const dateB = b.scheduled_delivery_date || b.created_at.slice(0, 10);
+        if (dateA !== dateB) return dateA.localeCompare(dateB);
+        return a.created_at.localeCompare(b.created_at);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, normalizedQuery]);
+
+  // 3a. Cotizados esperando respuesta del cliente (COTIZADO) — oldest first (inside Seguimientos)
+  const quotedPendingOrders = useMemo(() => {
+    return orders
+      .filter((o) => o.delivery_status === "COTIZADO" && matchesOrderQuery(o))
+      .sort((a, b) => {
+        const refA = a.quoted_at || a.created_at;
+        const refB = b.quoted_at || b.created_at;
+        return refA.localeCompare(refB);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, normalizedQuery]);
+
+  // 3b. Seguimientos de cobro y reposición
+  const outboxItems = useMemo(() => {
+    const resolved = resolveB2BRateValue("USD", rateSnapshot, null);
+    const feed = buildFollowupOutboxFeed({
+      supplierName: supplier.name,
+      clients,
+      orders,
+      products,
+      followups,
+      activeRate: resolved.rateBs,
+      rateLabel: resolved.shortLabel,
     });
-  }, [orders, orderFilter, orderQuery]);
+    if (!normalizedQuery) return feed;
+    return feed.filter((item) =>
+      normalizeText(
+        `${item.client.business_name} ${item.client.contact_name ?? ""} ${item.client.phone ?? ""} ${item.title} ${item.subtitle}`
+      ).includes(normalizedQuery)
+    );
+  }, [
+    supplier.name,
+    clients,
+    orders,
+    products,
+    followups,
+    rateSnapshot,
+    normalizedQuery,
+  ]);
+
+  const totalFollowupsCount = quotedPendingOrders.length + outboxItems.length;
 
   async function handleOrderStatusChange(
     orderId: string,
-    nextStatus: B2BDeliveryStatus
+    deliveryStatus: B2BDeliveryStatus
   ) {
     setUpdatingOrderId(orderId);
     await updateB2BOrderDeliveryStatusAction({
       supplierId: supplier.id,
       orderId,
-      deliveryStatus: nextStatus,
+      deliveryStatus,
     });
     setUpdatingOrderId(null);
     router.refresh();
   }
 
-  function openPaymentModal(order: PanelOrderRow) {
-    const balance = Math.max(
+  function buildOutboxWhatsappHref(item: OutboxItem): string | null {
+    const clientRate = resolveB2BRateValue(
+      item.client.preferred_rate_type,
+      rateSnapshot,
+      item.client.custom_rate_bs
+    );
+    const message =
+      item.kind === "COBRO_FACTURA" && item.invoiceMeta
+        ? buildHumanInvoiceFollowupMessage({
+            supplierName: supplier.name,
+            client: item.client,
+            pendingUsd: item.invoiceMeta.pendingUsd,
+            activeRate: clientRate.rateBs,
+            rateLabel: clientRate.shortLabel,
+            openOrders: item.invoiceMeta.openOrders,
+            isOverdue: item.invoiceMeta.isOverdue,
+            maxDaysDelivered: item.invoiceMeta.maxDaysDelivered,
+            variantIndex: item.defaultVariantIndex,
+          })
+        : buildHumanFollowupMessage({
+            supplierName: supplier.name,
+            client: item.client,
+            habitualProducts: item.orderMeta?.habitualProducts,
+            complementaryProducts: item.orderMeta?.complementaryProducts,
+            daysSinceLastOrder: item.orderMeta?.daysSinceLastOrder,
+            customNote: item.orderMeta?.customNote,
+            variantIndex: item.defaultVariantIndex,
+          });
+
+    return buildClientWhatsappUrl(item.client.phone, message);
+  }
+
+  const paymentTargetClient = useMemo(
+    () =>
+      paymentSheet ? clientsById.get(paymentSheet.clientId) ?? null : null,
+    [clientsById, paymentSheet]
+  );
+
+  const showCotizaciones =
+    activityFilter === "TODO" || activityFilter === "COTIZACIONES";
+  const showDespachos =
+    activityFilter === "TODO" || activityFilter === "DESPACHOS";
+  const showSeguimientos =
+    activityFilter === "TODO" || activityFilter === "SEGUIMIENTOS";
+
+  const hasAnyVisible =
+    (showCotizaciones && toQuoteOrders.length > 0) ||
+    (showDespachos && dispatchOrders.length > 0) ||
+    (showSeguimientos && totalFollowupsCount > 0);
+
+  function renderOrderCard(
+    order: PanelOrderRow,
+    mode: "QUOTE" | "DISPATCH" | "QUOTED_FOLLOWUP"
+  ) {
+    const delMeta = B2B_DELIVERY_STATUS_META[order.delivery_status];
+    const payMeta = B2B_PAYMENT_STATUS_META[order.payment_status];
+    const balanceUsd = Math.max(
       0,
       roundMoney(Number(order.total_usd) - Number(order.paid_usd))
     );
-    const orderClient = clients.find((c) => c.id === order.client_id);
-    const initialRate = normalizeB2BRateType(
-      order.exchange_rate_type || orderClient?.preferred_rate_type || "USD"
+    const orderLabel = formatB2BOrderNumber(order.order_number);
+    const scheduleBadge = formatScheduleBadge(
+      order.scheduled_delivery_date,
+      order.created_at,
+      todayIso,
+      tomorrowIso
     );
-    setPaymentOrder(order);
-    setPayAmountUsd(balance > 0 ? balance.toFixed(2) : "");
-    setPayRateType(initialRate);
-    setPayCustomRate(
-      orderClient?.custom_rate_bs ? String(orderClient.custom_rate_bs) : ""
+
+    const clientWa =
+      mode === "QUOTED_FOLLOWUP"
+        ? buildClientWhatsappUrl(
+            order.client?.phone,
+            buildB2BQuoteWhatsappText({
+              supplierName: supplier.name,
+              businessName: order.client?.business_name ?? "Comercio",
+              orderNumber: order.order_number,
+              items: order.items.map((item) => ({
+                productName: item.product_name,
+                presentation: item.presentation,
+                qty: item.qty,
+                unitPriceUsd: Number(item.unit_price_usd || 0),
+                lineTotalUsd: Number(item.line_total_usd || 0),
+              })),
+              includesIva: order.includes_iva,
+              ivaPct: Number(order.iva_pct ?? supplier.default_iva_pct ?? 16),
+              subtotalUsd: Number(order.subtotal_usd || 0),
+              ivaAmountUsd: Number(order.iva_amount_usd || 0),
+              totalUsd: Number(order.total_usd || 0),
+              exchangeRateBs: order.exchange_rate_bs,
+              quoteNotes: order.quote_notes,
+              accountUrl: `${appOrigin}/business/cuenta`,
+            })
+          )
+        : mode === "QUOTE"
+        ? buildClientWhatsappUrl(
+            order.client?.phone,
+            `Hola ${order.client?.business_name ?? ""}, recibimos tu solicitud de presupuesto ${orderLabel} en ${supplier.name}. En breve te confirmamos los precios.`
+          )
+        : buildClientWhatsappUrl(
+            order.client?.phone,
+            `Hola ${order.client?.business_name ?? ""}, te escribimos de ${supplier.name} sobre tu Pedido ${orderLabel}. Total: ${formatUsd(order.total_usd)} · Abonado: ${formatUsd(order.paid_usd)} · Saldo pendiente: ${formatUsd(balanceUsd)}.`
+          );
+
+    return (
+      <Card
+        key={order.id}
+        padding="md"
+        className={`space-y-3 ${
+          mode === "QUOTE"
+            ? "border-amber-300/80 dark:border-amber-700/70"
+            : mode === "QUOTED_FOLLOWUP"
+            ? "border-mint/60 dark:border-mint/50"
+            : ""
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-extrabold text-ocean dark:text-slate-100">
+                {orderLabel} · {order.client?.business_name ?? "Comercio"}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] text-secondary">
+                <Clock className="h-3 w-3" />
+                {formatAgeLabel(
+                  mode === "QUOTED_FOLLOWUP"
+                    ? order.quoted_at || order.created_at
+                    : order.created_at
+                )}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-secondary">
+              {order.includes_iva
+                ? `Factura +${Number(order.iva_pct).toFixed(0)}% IVA`
+                : "Nota de entrega"}{" "}
+              · {B2B_PAYMENT_MODALITY_LABELS[order.payment_modality]}
+              {mode !== "QUOTE" && formatB2BAppliedRate(order)
+                ? ` · ${formatB2BAppliedRate(order)}`
+                : ""}
+            </p>
+            {order.notes && (
+              <p className="mt-0.5 text-[11px] font-medium text-ocean dark:text-slate-200">
+                {order.notes}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {mode === "DISPATCH" ? (
+              <Badge variant={scheduleBadge.variant}>{scheduleBadge.label}</Badge>
+            ) : order.scheduled_delivery_date ? (
+              <Badge variant="info">
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3 w-3" />
+                  {formatScheduleBadge(
+                    order.scheduled_delivery_date,
+                    order.created_at,
+                    todayIso,
+                    tomorrowIso
+                  ).label}
+                </span>
+              </Badge>
+            ) : null}
+            <Badge variant={delMeta.variant}>{delMeta.label}</Badge>
+            {mode === "DISPATCH" && (
+              <Badge variant={payMeta.variant}>{payMeta.label}</Badge>
+            )}
+          </div>
+        </div>
+
+        {order.items.length > 0 && (
+          <ul className="space-y-1 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/50">
+            {order.items.map((item) => (
+              <li
+                key={item.id}
+                className="flex items-center justify-between gap-2"
+              >
+                <span className="text-ocean dark:text-slate-200">
+                  {item.qty} × {item.product_name}{" "}
+                  <span className="text-secondary">({item.presentation})</span>
+                </span>
+                {mode === "QUOTE" ? (
+                  <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    Por cotizar
+                  </span>
+                ) : (
+                  <span className="price font-semibold text-ocean dark:text-slate-100">
+                    {formatUsd(item.line_total_usd)}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {mode === "QUOTE" ? (
+          <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+            Requiere cotización del equipo · El cliente aún no ve precios.
+          </p>
+        ) : mode === "QUOTED_FOLLOWUP" ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-secondary">
+              Total presupuesto:{" "}
+              <strong className="price text-ocean dark:text-slate-100">
+                {formatUsd(order.total_usd)}
+              </strong>
+            </span>
+            <span className="text-[11px] font-semibold text-ocean dark:text-mint">
+              Esperando aprobación o rechazo del cliente
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-3 text-xs text-secondary">
+            <span>
+              Total:{" "}
+              <strong className="price text-ocean dark:text-slate-100">
+                {formatUsd(order.total_usd)}
+              </strong>
+            </span>
+            <span>
+              Abonado:{" "}
+              <strong className="price text-emerald-600">
+                {formatUsd(order.paid_usd)}
+              </strong>
+            </span>
+            <span>
+              Saldo:{" "}
+              <strong
+                className={`price ${
+                  balanceUsd > 0
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-emerald-600"
+                }`}
+              >
+                {formatUsd(balanceUsd)}
+              </strong>
+            </span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+          {mode !== "DISPATCH" ? (
+            <button
+              type="button"
+              disabled={updatingOrderId === order.id}
+              onClick={() => handleOrderStatusChange(order.id, "CANCELADO")}
+              className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-red-950/30"
+            >
+              Cancelar
+            </button>
+          ) : (
+            <select
+              aria-label={`Estado entrega pedido ${order.order_number}`}
+              value={order.delivery_status}
+              disabled={updatingOrderId === order.id}
+              onChange={(e) =>
+                handleOrderStatusChange(
+                  order.id,
+                  e.target.value as B2BDeliveryStatus
+                )
+              }
+              className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              {STANDARD_DELIVERY_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  Entrega: {B2B_DELIVERY_STATUS_META[st].label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {mode !== "DISPATCH" && (
+              <Button
+                variant={mode === "QUOTE" ? "primary" : "outline"}
+                size="sm"
+                onClick={() => onOpenQuote(order)}
+              >
+                {mode === "QUOTE" ? "Cotizar ahora" : "Editar cotización"}
+              </Button>
+            )}
+
+            {mode === "DISPATCH" && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={gpsStartingId === order.id}
+                onClick={() => onStartGps(order)}
+              >
+                <Navigation className="h-3.5 w-3.5" />
+                {gpsStartingId === order.id ? "Cargando..." : "Ruta GPS"}
+              </Button>
+            )}
+
+            {mode === "DISPATCH" && balanceUsd > 0 && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  setPaymentSheet({
+                    clientId: order.client_id,
+                    orderId: order.id,
+                  })
+                }
+              >
+                Abonar
+              </Button>
+            )}
+
+            {clientWa && (
+              <a
+                href={clientWa}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-emerald-500/40 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                {mode === "QUOTED_FOLLOWUP" ? "Recordar" : "WhatsApp"}
+              </a>
+            )}
+          </div>
+        </div>
+      </Card>
     );
-    setPayMethod("PAGO_MOVIL");
-    setPayReference("");
-    setPayNotes("");
-    setPayError(null);
-  }
-
-  async function handleRecordPayment(e: React.FormEvent) {
-    e.preventDefault();
-    if (!paymentOrder || payBusy) return;
-    setPayError(null);
-    setPayBusy(true);
-
-    const parsedCustom = Number(payCustomRate);
-    const res = await recordB2BClientPaymentAction({
-      supplierId: supplier.id,
-      clientId: paymentOrder.client_id,
-      orderId: paymentOrder.id,
-      amountUsd: Number(payAmountUsd),
-      rateType: payRateType,
-      customRateBs:
-        payRateType === "CUSTOM" && Number.isFinite(parsedCustom) && parsedCustom > 0
-          ? parsedCustom
-          : null,
-      paymentMethod: payMethod,
-      reference: payReference,
-      notes: payNotes,
-    });
-
-    setPayBusy(false);
-    if (!res.ok) {
-      setPayError(res.error || "No se pudo registrar el abono.");
-      return;
-    }
-
-    setPaymentOrder(null);
-    router.refresh();
   }
 
   return (
     <>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
+          <div className="relative min-w-[190px] flex-1">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary"
             />
             <input
               type="search"
-              value={orderQuery}
-              onChange={(e) => setOrderQuery(e.target.value)}
-              placeholder="Buscar por #pedido o comercio..."
-              aria-label="Buscar pedidos por número o comercio"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar en actividad por comercio, #pedido o producto..."
+              aria-label="Buscar en actividad"
               className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-xs text-ocean placeholder:text-slate-400 focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
-            {orderQuery && (
+            {query && (
               <button
                 type="button"
-                onClick={() => setOrderQuery("")}
-                aria-label="Limpiar búsqueda de pedidos"
+                onClick={() => setQuery("")}
+                aria-label="Limpiar búsqueda"
                 className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-secondary hover:bg-slate-100 hover:text-ocean dark:hover:bg-slate-800 dark:hover:text-slate-100"
               >
                 <X className="h-3.5 w-3.5" />
@@ -236,502 +598,223 @@ export function BusinessOrdersTab({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenReminders}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-            >
-              <BellRing className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-              <span>Seguimientos</span>
-              {remindersAlertCount > 0 && (
-                <span className="rounded-full bg-mint px-1.5 py-0.5 text-[10px] font-extrabold text-ink">
-                  {remindersAlertCount}
-                </span>
-              )}
-            </button>
-
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={onOpenCreateOrder}
-              disabled={clients.length === 0}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Crear pedido
-            </Button>
-          </div>
+          <button
+            type="button"
+            onClick={() => onOpenReminders("seguimientos", null)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+          >
+            <Bell className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+            <span>Bandeja WA</span>
+            {remindersAlertCount > 0 && (
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                {remindersAlertCount}
+              </span>
+            )}
+          </button>
         </div>
 
         <div
           role="tablist"
-          aria-label="Filtros de pedidos"
+          aria-label="Filtros de actividad"
           className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {(
             [
-              { id: "TODOS", label: "Todos" },
+              { id: "TODO", label: "Todo", count: 0 },
               {
-                id: "POR_COTIZAR",
-                label:
-                  quoteCounts.toQuote > 0
-                    ? `Por cotizar (${quoteCounts.toQuote})`
-                    : "Por cotizar",
+                id: "COTIZACIONES",
+                label: "Cotizaciones",
+                count: toQuoteOrders.length,
               },
               {
-                id: "COTIZADOS",
-                label:
-                  quoteCounts.quoted > 0
-                    ? `Cotizados (${quoteCounts.quoted})`
-                    : "Cotizados",
+                id: "DESPACHOS",
+                label: "Despachos",
+                count: dispatchOrders.length,
               },
-              { id: "POR_COBRAR", label: "Por cobrar" },
-              { id: "EN_PROCESO", label: "En proceso" },
-              { id: "ENTREGADOS", label: "Entregados" },
-            ] as Array<{ id: OrderFilter; label: string }>
+              {
+                id: "SEGUIMIENTOS",
+                label: "Seguimientos",
+                count: totalFollowupsCount,
+              },
+            ] as Array<{ id: ActivityFilter; label: string; count: number }>
           ).map((f) => (
             <button
               key={f.id}
               type="button"
               role="tab"
-              aria-selected={orderFilter === f.id}
-              onClick={() => setOrderFilter(f.id)}
-              className={`touch-manipulation shrink-0 rounded-full border px-3 py-1 text-xs transition-colors ${
-                orderFilter === f.id
+              aria-selected={activityFilter === f.id}
+              onClick={() => setActivityFilter(f.id)}
+              className={`touch-manipulation inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors ${
+                activityFilter === f.id
                   ? "border-mint bg-mint font-bold text-ink"
                   : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
               }`}
             >
-              {f.label}
+              <span>{f.label}</span>
+              {f.count > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    activityFilter === f.id
+                      ? "bg-ink/10 text-ink"
+                      : "bg-slate-100 text-ocean dark:bg-slate-800 dark:text-slate-200"
+                  }`}
+                >
+                  {f.count}
+                </span>
+              )}
             </button>
           ))}
         </div>
 
-        {clients.length === 0 && (
-          <Card padding="sm" className="text-xs text-secondary">
-            Agrega primero al menos un comercio en la pestaña{" "}
-            <strong>Comercios</strong> para poder cargarle pedidos manualmente desde aquí.
-          </Card>
-        )}
-
-        {filteredOrders.length === 0 ? (
+        {!hasAnyVisible ? (
           <Card padding="md" className="space-y-2.5 text-center text-sm text-secondary">
             <p>
-              {orderQuery
-                ? `No hay pedidos que coincidan con "${orderQuery}".`
-                : "No hay pedidos en este filtro todavía."}
+              {query
+                ? `No hay acciones que coincidan con "${query}".`
+                : "No hay acciones pendientes en esta vista. Para crear pedidos o ver facturas históricas, entra en Comercios."}
             </p>
-            {(orderQuery || orderFilter !== "TODOS") && (
+            {(query || activityFilter !== "TODO") && (
               <button
                 type="button"
                 onClick={() => {
-                  setOrderQuery("");
-                  setOrderFilter("TODOS");
+                  setQuery("");
+                  setActivityFilter("TODO");
                 }}
                 className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
               >
-                Limpiar búsqueda y filtro
+                Ver toda la actividad
               </button>
             )}
           </Card>
         ) : (
-          <div className="space-y-3">
-            {filteredOrders.map((order) => {
-              const delMeta = B2B_DELIVERY_STATUS_META[order.delivery_status];
-              const payMeta = B2B_PAYMENT_STATUS_META[order.payment_status];
-              const isToQuote = order.delivery_status === "POR_COTIZAR";
-              const isQuoted = order.delivery_status === "COTIZADO";
-              const isQuoteStage = isToQuote || isQuoted;
-              const balanceUsd = Math.max(
-                0,
-                roundMoney(Number(order.total_usd) - Number(order.paid_usd))
-              );
-              const clientWa = isQuoted
-                ? buildClientWhatsappUrl(
-                    order.client?.phone,
-                    buildB2BQuoteWhatsappText({
-                      supplierName: supplier.name,
-                      businessName: order.client?.business_name ?? "Comercio",
-                      orderNumber: order.order_number,
-                      items: order.items.map((item) => ({
-                        productName: item.product_name,
-                        presentation: item.presentation,
-                        qty: item.qty,
-                        unitPriceUsd: Number(item.unit_price_usd || 0),
-                        lineTotalUsd: Number(item.line_total_usd || 0),
-                      })),
-                      includesIva: order.includes_iva,
-                      ivaPct: Number(
-                        order.iva_pct ?? supplier.default_iva_pct ?? 16
-                      ),
-                      subtotalUsd: Number(order.subtotal_usd || 0),
-                      ivaAmountUsd: Number(order.iva_amount_usd || 0),
-                      totalUsd: Number(order.total_usd || 0),
-                      exchangeRateBs: order.exchange_rate_bs,
-                      quoteNotes: order.quote_notes,
-                      accountUrl: `${appOrigin}/business/cuenta`,
-                    })
-                  )
-                : isToQuote
-                ? buildClientWhatsappUrl(
-                    order.client?.phone,
-                    `Hola ${order.client?.business_name ?? ""}, recibimos tu solicitud de presupuesto ${formatB2BOrderNumber(order.order_number)} en ${supplier.name}. En breve te confirmamos los precios.`
-                  )
-                : buildClientWhatsappUrl(
-                    order.client?.phone,
-                    `Hola ${order.client?.business_name ?? ""}, te escribimos de ${supplier.name} sobre tu Pedido ${formatB2BOrderNumber(order.order_number)}. Total: ${formatUsd(order.total_usd)} · Abonado: ${formatUsd(order.paid_usd)} · Saldo pendiente: ${formatUsd(balanceUsd)}.`
-                  );
+          <div className="space-y-4">
+            {showCotizaciones && toQuoteOrders.length > 0 && (
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                    Cotizaciones por hacer ({toQuoteOrders.length})
+                  </h2>
+                  <span className="text-[11px] text-secondary">
+                    Más antiguas primero
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {toQuoteOrders.map((o) => renderOrderCard(o, "QUOTE"))}
+                </div>
+              </section>
+            )}
 
-              return (
-                <Card
-                  key={order.id}
-                  padding="md"
-                  className={`space-y-3 ${
-                    isToQuote
-                      ? "border-amber-300/80 dark:border-amber-700/70"
-                      : isQuoted
-                      ? "border-mint/60 dark:border-mint/50"
-                      : ""
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-extrabold text-ocean dark:text-slate-100">
-                          {formatB2BOrderNumber(order.order_number)} ·{" "}
-                          {order.client?.business_name ?? "Comercio"}
-                        </span>
-                        <span className="text-xs text-secondary">
-                          {formatDateShort(order.created_at)}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-secondary">
-                        {order.includes_iva
-                          ? `Factura +${Number(order.iva_pct).toFixed(0)}% IVA`
-                          : "Nota de entrega"}{" "}
-                        · {B2B_PAYMENT_MODALITY_LABELS[order.payment_modality]}
-                        {order.payment_modality === "CREDITO" &&
-                        order.due_date &&
-                        balanceUsd > 0
-                          ? ` · Vence ${formatDateShort(order.due_date)}`
-                          : ""}
-                        {!isToQuote && formatB2BAppliedRate(order)
-                          ? ` · ${formatB2BAppliedRate(order)}`
-                          : ""}
-                      </p>
-                      {order.notes && (
-                        <p className="mt-0.5 text-[11px] font-medium text-ocean dark:text-slate-200">
-                          {order.notes}
-                        </p>
-                      )}
-                      {order.items.length === 0 &&
-                        !isToQuote &&
-                        order.includes_iva && (
-                          <p className="mt-0.5 text-[11px] text-secondary">
-                            Base {formatUsd(order.subtotal_usd)} + IVA (
-                            {Number(order.iva_pct).toFixed(0)}%){" "}
-                            {formatUsd(order.iva_amount_usd)}
-                          </p>
-                        )}
-                    </div>
+            {showDespachos && dispatchOrders.length > 0 && (
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                    Despachos próximos ({dispatchOrders.length})
+                  </h2>
+                  <span className="text-[11px] text-secondary">
+                    Orden cronológico
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {dispatchOrders.map((o) => renderOrderCard(o, "DISPATCH"))}
+                </div>
+              </section>
+            )}
 
-                    <div className="flex flex-wrap gap-1.5">
-                      <Badge variant={delMeta.variant}>{delMeta.label}</Badge>
-                      {!isQuoteStage && (
-                        <Badge variant={payMeta.variant}>{payMeta.label}</Badge>
-                      )}
-                    </div>
-                  </div>
+            {showSeguimientos && totalFollowupsCount > 0 && (
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                    Seguimientos ({totalFollowupsCount})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => onOpenReminders("seguimientos", null)}
+                    className="text-[11px] font-semibold text-mint-hover hover:underline dark:text-mint"
+                  >
+                    Configurar todos →
+                  </button>
+                </div>
 
-                  {order.items.length > 0 && (
-                    <ul className="space-y-1 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/50">
-                      {order.items.map((item) => (
-                        <li
-                          key={item.id}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          <span className="text-ocean dark:text-slate-200">
-                            {item.qty} × {item.product_name}{" "}
-                            <span className="text-secondary">
-                              ({item.presentation})
-                            </span>
-                          </span>
-                          {isToQuote ? (
-                            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                              Por cotizar
-                            </span>
-                          ) : (
-                            <span className="price font-semibold text-ocean dark:text-slate-100">
-                              {formatUsd(item.line_total_usd)}
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                      {!isToQuote && order.includes_iva && (
-                        <li className="flex items-center justify-between gap-2 border-t border-slate-200/70 pt-1.5 text-[11px] text-secondary dark:border-slate-800">
-                          <span>
-                            Base {formatUsd(order.subtotal_usd)} + IVA (
-                            {Number(order.iva_pct).toFixed(0)}%){" "}
-                            {formatUsd(order.iva_amount_usd)}
-                          </span>
-                          <span className="price font-bold text-ocean dark:text-slate-100">
-                            {formatUsd(order.total_usd)}
-                          </span>
-                        </li>
-                      )}
-                    </ul>
-                  )}
-
-                  {isToQuote ? (
-                    <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                      Pendiente por confirmar precios · El cliente aún no ve precios ni puede aprobarlo.
-                    </p>
-                  ) : isQuoted ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-secondary">
-                        Total presupuesto:{" "}
-                        <strong className="price text-ocean dark:text-slate-100">
-                          {formatUsd(order.total_usd)}
-                        </strong>
-                      </span>
-                      <span className="text-[11px] font-semibold text-ocean dark:text-mint">
-                        Esperando aprobación del comercio
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex flex-wrap gap-3 text-secondary">
-                        <span>
-                          Total:{" "}
-                          <strong className="price text-ocean dark:text-slate-100">
-                            {formatUsd(order.total_usd)}
-                          </strong>
-                        </span>
-                        <span>
-                          Abonado:{" "}
-                          <strong className="price text-emerald-600">
-                            {formatUsd(order.paid_usd)}
-                          </strong>
-                        </span>
-                        <span>
-                          Saldo:{" "}
-                          <strong
-                            className={`price ${
-                              balanceUsd > 0
-                                ? "text-amber-600 dark:text-amber-400"
-                                : "text-emerald-600"
-                            }`}
-                          >
-                            {formatUsd(balanceUsd)}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
-                    {isQuoteStage ? (
-                      <button
-                        type="button"
-                        disabled={updatingOrderId === order.id}
-                        onClick={() =>
-                          handleOrderStatusChange(order.id, "CANCELADO")
-                        }
-                        className="inline-flex h-9 items-center rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-red-950/30"
-                      >
-                        Cancelar
-                      </button>
-                    ) : (
-                      <select
-                        aria-label={`Estado entrega pedido ${order.order_number}`}
-                        value={order.delivery_status}
-                        disabled={updatingOrderId === order.id}
-                        onChange={(e) =>
-                          handleOrderStatusChange(
-                            order.id,
-                            e.target.value as B2BDeliveryStatus
-                          )
-                        }
-                        className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                      >
-                        {STANDARD_DELIVERY_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            Entrega: {B2B_DELIVERY_STATUS_META[st].label}
-                          </option>
-                        ))}
-                      </select>
+                {quotedPendingOrders.length > 0 && (
+                  <div className="space-y-2.5">
+                    {quotedPendingOrders.map((o) =>
+                      renderOrderCard(o, "QUOTED_FOLLOWUP")
                     )}
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isQuoteStage && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => onOpenQuote(order)}
-                        >
-                          <ClipboardEdit className="h-3.5 w-3.5" />
-                          {isToQuote
-                            ? "Cotizar y enviar presupuesto"
-                            : "Editar presupuesto"}
-                        </Button>
-                      )}
-
-                      {!isQuoteStage &&
-                        order.delivery_status !== "CANCELADO" &&
-                        order.delivery_status !== "ENTREGADO" && (
-                          <button
-                            type="button"
-                            disabled={gpsStartingId === order.id}
-                            onClick={() => onStartGps(order)}
-                            className="inline-flex h-9 items-center gap-1 rounded-lg border border-mint/40 bg-mint/15 px-2.5 text-xs font-bold text-ocean hover:bg-mint/25 disabled:opacity-50 dark:text-mint"
-                          >
-                            <Navigation className="h-3.5 w-3.5" />
-                            {gpsStartingId === order.id ? "..." : "GPS"}
-                          </button>
-                        )}
-
-                      {clientWa && (
-                        <a
-                          href={clientWa}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-                          {isQuoted ? "Avisar por WhatsApp" : "WhatsApp"}
-                        </a>
-                      )}
-
-                      {!isQuoteStage &&
-                        order.delivery_status !== "CANCELADO" &&
-                        order.payment_status !== "PAGADO" && (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => openPaymentModal(order)}
-                          >
-                            <DollarSign className="h-3.5 w-3.5" />
-                            Registrar abono
-                          </Button>
-                        )}
-                    </div>
                   </div>
-                </Card>
-              );
-            })}
+                )}
+
+                {outboxItems.length > 0 && (
+                  <div className="space-y-2">
+                    {outboxItems.map((item) => {
+                      const waHref = buildOutboxWhatsappHref(item);
+                      return (
+                        <Card key={item.id} padding="sm" className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-bold text-ocean dark:text-slate-100">
+                                  {item.title}
+                                </span>
+                                <Badge variant={item.urgencyVariant}>
+                                  {item.urgencyLabel}
+                                </Badge>
+                              </div>
+                              <p className="text-xs text-secondary">
+                                {item.subtitle}
+                              </p>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {waHref && (
+                                <a
+                                  href={waHref}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-mint px-2.5 text-xs font-bold text-ink hover:bg-mint-hover"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" />
+                                  WhatsApp
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenReminders("seguimientos", item.client.id)
+                                }
+                                className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                              >
+                                Abrir
+                              </button>
+                            </div>
+                          </div>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         )}
       </div>
 
-      {/* MODAL: REGISTRAR ABONO DE CLIENTE */}
-      <BottomSheet
-        open={Boolean(paymentOrder)}
-        onClose={() => setPaymentOrder(null)}
-        title={
-          paymentOrder
-            ? `Registrar abono · Pedido ${formatB2BOrderNumber(paymentOrder.order_number)}`
-            : "Registrar abono"
+      <BusinessClientPaymentSheet
+        open={Boolean(paymentTargetClient)}
+        supplierId={supplier.id}
+        client={paymentTargetClient}
+        clientOrders={
+          paymentTargetClient
+            ? ordersByClientId.get(paymentTargetClient.id) ?? []
+            : []
         }
-        subtitle={paymentOrder?.client?.business_name ?? undefined}
-      >
-        {paymentOrder && (
-          <form onSubmit={handleRecordPayment} className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ocean dark:text-slate-200">
-                Monto USD *
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                required
-                value={payAmountUsd}
-                onChange={(e) => setPayAmountUsd(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-              />
-            </div>
-
-            <BusinessRateSelector
-              value={payRateType}
-              onChange={setPayRateType}
-              customRateBs={payCustomRate}
-              onCustomRateBsChange={setPayCustomRate}
-              rateSnapshot={rateSnapshot}
-              label="Tasa aplicada al abono"
-              compact
-            />
-
-            {(() => {
-              const parsedCustom = Number(payCustomRate);
-              const resolved = resolveB2BRateValue(
-                payRateType,
-                rateSnapshot,
-                Number.isFinite(parsedCustom) && parsedCustom > 0
-                  ? parsedCustom
-                  : null
-              );
-              return (
-                <p className="price rounded-xl bg-slate-50 px-3 py-2 text-xs text-secondary dark:bg-slate-900">
-                  Equivalente en Bs.:{" "}
-                  <strong className="text-ocean dark:text-slate-100">
-                    {formatBs(usdToBs(Number(payAmountUsd || 0), resolved.rateBs))}
-                  </strong>{" "}
-                  ({resolved.shortLabel} · Bs. {resolved.rateBs.toFixed(2)})
-                </p>
-              );
-            })()}
-
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={payMethod}
-                onChange={(e) =>
-                  setPayMethod(e.target.value as B2BPaymentMethod)
-                }
-                className="h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-              >
-                {(
-                  Object.keys(B2B_PAYMENT_METHOD_LABELS) as B2BPaymentMethod[]
-                ).map((m) => (
-                  <option key={m} value={m}>
-                    {B2B_PAYMENT_METHOD_LABELS[m]}
-                  </option>
-                ))}
-              </select>
-
-              <input
-                type="text"
-                value={payReference}
-                onChange={(e) => setPayReference(e.target.value)}
-                placeholder="Referencia (opcional)"
-                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-              />
-            </div>
-
-            <input
-              type="text"
-              value={payNotes}
-              onChange={(e) => setPayNotes(e.target.value)}
-              placeholder="Nota del abono (opcional)"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-            />
-
-            {payError && (
-              <p className="text-xs font-medium text-red-600">{payError}</p>
-            )}
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              fullWidth
-              disabled={payBusy}
-            >
-              <Check className="h-4 w-4" />
-              {payBusy ? "Guardando abono..." : "Confirmar abono"}
-            </Button>
-          </form>
-        )}
-      </BottomSheet>
+        initialOrderId={paymentSheet?.orderId ?? null}
+        rateSnapshot={rateSnapshot}
+        onClose={() => setPaymentSheet(null)}
+        onSaved={() => {
+          setPaymentSheet(null);
+          router.refresh();
+        }}
+      />
     </>
   );
 }

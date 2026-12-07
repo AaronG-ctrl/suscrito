@@ -4,8 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { createB2BOrderForClientAction } from "@/app/business/panel/actions";
 import { BusinessCreditDaysSelector } from "@/components/business/BusinessCreditDaysSelector";
+import { BusinessDeliveryDateSelector } from "@/components/business/BusinessDeliveryDateSelector";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
 import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
+import { getCaracasTodayIso } from "@/lib/b2bFollowups";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import {
@@ -53,6 +55,9 @@ export function BusinessCreateOrderSheet({
   const [orderModality, setOrderModality] =
     useState<B2BPaymentModality>("CONTRA_ENTREGA");
   const [orderCreditDays, setOrderCreditDays] = useState(14);
+  const [orderDeliveryDate, setOrderDeliveryDate] = useState(() =>
+    getCaracasTodayIso()
+  );
   const [orderRateType, setOrderRateType] = useState<B2BRateType>("USD");
   const [orderCustomRate, setOrderCustomRate] = useState("");
   const [orderNotes, setOrderNotes] = useState("");
@@ -69,6 +74,7 @@ export function BusinessCreateOrderSheet({
     setOrderCreditDays(
       Math.max(1, Number(targetClient?.payment_terms_days || 14))
     );
+    setOrderDeliveryDate(getCaracasTodayIso());
     setOrderRateType(
       normalizeB2BRateType(targetClient?.preferred_rate_type || "USD")
     );
@@ -171,6 +177,7 @@ export function BusinessCreateOrderSheet({
       includesIva: orderIva,
       paymentModality: orderModality,
       creditDays: orderModality === "CREDITO" ? orderCreditDays : undefined,
+      scheduledDeliveryDate: orderDeliveryDate,
       rateType: orderRateType,
       customRateBs:
         orderRateType === "CUSTOM" &&
@@ -401,6 +408,11 @@ export function BusinessCreateOrderSheet({
               onChangeCreditDays={setOrderCreditDays}
             />
           )}
+
+          <BusinessDeliveryDateSelector
+            value={orderDeliveryDate}
+            onChange={setOrderDeliveryDate}
+          />
 
           <BusinessRateSelector
             value={orderRateType}

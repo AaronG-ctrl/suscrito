@@ -215,7 +215,7 @@ export default async function BusinessHomePage({
                   supplier?.schedule_text ?? "Lun–Sáb 8:00 am – 6:00 pm"
                 }`}
           </p>
-          {!context.current && (
+          {!context.current && !context.clientProfile && (
             <Link
               href="/business/registro"
               className="mt-0.5 inline-block text-[11px] font-semibold text-ocean underline decoration-mint decoration-2 underline-offset-2 dark:text-mint"
@@ -237,7 +237,7 @@ export default async function BusinessHomePage({
         ivaPct={Number(supplier?.default_iva_pct ?? 16)}
         whatsappChannels={whatsappChannels}
         supplierName={supplier?.name ?? "Insumos Fasano"}
-        isAuthenticated={Boolean(context.current)}
+        isAuthenticated={Boolean(context.current || context.clientProfile)}
         clientBusinessType={context.clientProfile?.business_type ?? "general"}
         pendingQuotesCount={pendingQuotesCount}
         initialClientData={initialClientData}

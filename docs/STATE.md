@@ -91,6 +91,10 @@
   - Cargado en `b2b_client_payments` el abono histórico de **Chill Sushi (\$500,00 del 25/11/2026)** distribuido en `#006` (\$71), `#007` (\$251) y `#008` (\$178).
   - `recordB2BClientPaymentAction` soporta abono general por antigüedad (FIFO, limitado al saldo pendiente total) además de abono a una factura específica.
   - Nuevos [`BusinessClientPaymentSheet.tsx`](../../src/components/business/panel/BusinessClientPaymentSheet.tsx) (con vista previa FIFO en vivo) y [`BusinessClientDetailView.tsx`](../../src/components/business/panel/BusinessClientDetailView.tsx) al tocar un comercio en `Comercios` (muestra sus facturas, acciones de entrega/GPS/cotización/abono y botón `Crear pedido` con el comercio preseleccionado y bloqueado en `BusinessCreateOrderSheet.tsx`).
+- **Pestaña `Actividad` + fecha programada de entrega (`feat/b2b-activity-tab-and-delivery-date`):**
+  - Migración `20261207_add_b2b_scheduled_delivery_date.sql` aplicada en Supabase (`b2b_orders.scheduled_delivery_date`).
+  - Nuevo [`BusinessDeliveryDateSelector.tsx`](../../src/components/business/BusinessDeliveryDateSelector.tsx) (default `Hoy`, con `Mañana` y selector de fecha) integrado en `/business` (`BusinessCatalogView.tsx`, habilitando también pedidos directos para clientes con enlace único), `BusinessCreateOrderSheet.tsx` y `BusinessQuoteEditorSheet.tsx`.
+  - Renombrada la pestaña `Pedidos` a `Actividad` en `BusinessShell.tsx`, eliminando el botón `Crear pedido` de esa vista y organizando [`BusinessOrdersTab.tsx`](../../src/components/business/panel/BusinessOrdersTab.tsx) en 4 filtros (`Todo`, `Cotizaciones`, `Despachos`, `Seguimientos`): `POR_COTIZAR` por antigüedad, despachos próximos en orden cronológico de entrega, y `COTIZADO` esperando aprobación junto a `buildFollowupOutboxFeed`.
 
 ---
 

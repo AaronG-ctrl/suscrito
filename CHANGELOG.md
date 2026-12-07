@@ -31,6 +31,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Movidos los controles de tipo de comercio, tasa asignada (incluida tasa personalizada en Bs.), pin GPS, seguimiento WhatsApp y enlace prellenado al `BottomSheet` **"Configurar comercio"**.
 
 ### Added
+- **Pestaña `Actividad` y fecha programada de entrega (`feat/b2b-activity-tab-and-delivery-date`):**
+  - Migración SQL [`supabase/migrations/20261207_add_b2b_scheduled_delivery_date.sql`](./supabase/migrations/20261207_add_b2b_scheduled_delivery_date.sql) aplicada en Supabase: columna e índice `scheduled_delivery_date` en `b2b_orders`.
+  - Nuevo [`src/components/business/BusinessDeliveryDateSelector.tsx`](./src/components/business/BusinessDeliveryDateSelector.tsx) con selección rápida `Hoy` (por defecto), `Mañana` o fecha personalizada, integrado en `/business` (`BusinessCatalogView.tsx`), `BusinessCreateOrderSheet.tsx` y `BusinessQuoteEditorSheet.tsx`.
+  - Habilitada la creación de pedidos desde `/business` para comercios autenticados mediante enlace único (`src/app/business/page.tsx`).
+  - Rediseñada la primera pestaña del panel como **`Actividad`** (`BusinessShell.tsx` + `BusinessOrdersTab.tsx`), sin botón `Crear pedido`, con filtros **`Todo` · `Cotizaciones` · `Despachos` · `Seguimientos`**, prioridad por antigüedad en cotizaciones y orden cronológico en despachos y seguimientos (incluyendo presupuestos `COTIZADO` esperando aprobación).
 - **Abonos por antigüedad (FIFO) + vista de facturas por comercio (`feat/b2b-fifo-payments-and-client-detail`):**
   - Cargado en `b2b_client_payments` el abono histórico de **Chill Sushi (\$500,00 del 25/11/2026)** distribuido automáticamente por antigüedad en `#006` (\$71), `#007` (\$251) y `#008` (\$178).
   - Actualizada `recordB2BClientPaymentAction` (`src/app/business/panel/actions.ts`) para aplicar abonos por antigüedad (FIFO por `order_number ASC`) limitados al saldo pendiente total, manteniendo el modo de factura específica.
