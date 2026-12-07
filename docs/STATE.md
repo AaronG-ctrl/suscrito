@@ -99,6 +99,8 @@
   - Migración `20261207_allow_single_followup_frequency.sql` aplicada en Supabase (`b2b_client_followups.frequency_days >= 0`, donde `0` representa `Único` sin periodicidad).
   - En `Actividad -> Seguimientos`, cada ítem muestra el nombre del comercio junto a **`Seguimiento de factura por cobrar`** o **`Sugerencia de pedido`** (sin etiquetas redundantes a la derecha) y acciones individuales: solo `WhatsApp` en cobranza y `WhatsApp` + `Editar` en sugerencias/seguimientos de pedido.
   - Nuevo [`BusinessFollowupFormSheet.tsx`](../../src/components/business/panel/BusinessFollowupFormSheet.tsx) aislado (usado tanto por `+ Seguimiento` con selector de comercio como por `Editar` sin selector de comercio), con opción `Único` a la izquierda de `7d`, edición de fecha, insumos clave, nota personal, pausa/reanudación, `Atendido` y eliminación.
+- **Edición completa de comercio en `Ajustes` (`feat/b2b-client-settings-edit`):**
+  - Nueva acción `updateB2BClientProfileAction` y formulario unificado en [`BusinessClientsTab.tsx`](../../src/components/business/panel/BusinessClientsTab.tsx) para editar nombre del comercio, contacto, teléfono, dirección (junto a `Fijar pin GPS`), rubro y tasa asignada; eliminada la sección `Acciones del comercio` y `Seguimiento WA`, dejando abajo `Copiar enlace` + `Enviar enlace` y `Regenerar enlace`.
 
 ---
 

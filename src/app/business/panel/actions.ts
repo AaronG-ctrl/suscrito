@@ -607,6 +607,58 @@ export async function updateB2BClientBusinessTypeAction(payload: {
   return { ok: true };
 }
 
+export async function updateB2BClientProfileAction(payload: {
+  supplierId: string;
+  clientId: string;
+  businessName: string;
+  contactName?: string;
+  phone?: string;
+  address?: string | null;
+  businessType: B2BBusinessType;
+  preferredRateType: B2BRateType;
+  customRateBs?: number | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireSupplierAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const businessName = payload.businessName.trim();
+  if (!businessName) {
+    return { ok: false, error: "El nombre del comercio es obligatorio." };
+  }
+
+  const rateType: B2BRateType = isValidB2BRateType(payload.preferredRateType)
+    ? payload.preferredRateType
+    : "USD";
+  const customVal = Number(payload.customRateBs);
+  if (rateType === "CUSTOM" && (!Number.isFinite(customVal) || customVal <= 0)) {
+    return {
+      ok: false,
+      error: "Ingresa una tasa personalizada válida mayor a 0.",
+    };
+  }
+  const customRateBs =
+    rateType === "CUSTOM" ? Math.round(customVal * 100) / 100 : null;
+
+  const { error } = await access.admin
+    .from("b2b_clients")
+    .update({
+      business_name: businessName,
+      contact_name: payload.contactName?.trim() || null,
+      phone: payload.phone?.trim() || null,
+      address: payload.address?.trim() || null,
+      business_type: normalizeB2BBusinessType(payload.businessType),
+      preferred_rate_type: rateType,
+      custom_rate_bs: customRateBs,
+    })
+    .eq("id", payload.clientId)
+    .eq("supplier_id", payload.supplierId);
+
+  if (error) return { ok: false, error: error.message };
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
 export async function createB2BOrderForClientAction(payload: {
   supplierId: string;
   clientId: string;

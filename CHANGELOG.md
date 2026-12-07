@@ -7,6 +7,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Changed
+- **Edición completa de comercio en `Ajustes` (`BusinessClientsTab.tsx`, `actions.ts`):**
+  - Agregados los campos editables de **Nombre del comercio**, **Nombre del contacto**, **Teléfono** y **Dirección** (con botón **`Fijar pin GPS`** al lado) junto a rubro y tasa asignada dentro de `Configurar comercio` (`updateB2BClientProfileAction`).
+  - Eliminada la sección `Acciones del comercio` y el botón `Seguimiento WA`, dejando en la parte inferior **`Copiar enlace`** junto a **`Enviar enlace`** y debajo **`Regenerar enlace (revoca el anterior)`**.
 - **Seguimientos individuales aislados y periodicidad `Único` (`BusinessOrdersTab.tsx`, `BusinessFollowupFormSheet.tsx`, `b2bFollowups.ts`):**
   - Agregado el nombre del comercio en cada ítem de `Seguimientos` en `Actividad`, estandarizando los títulos a **`Seguimiento de factura por cobrar`** y **`Sugerencia de pedido`** y removiendo las etiquetas redundantes de la derecha.
   - Reemplazado el botón `Abrir` (que abría toda la bandeja): en cobranza queda únicamente **`WhatsApp`** y en seguimientos de pedido/sugerencias queda **`WhatsApp`** + **`Editar`**.
