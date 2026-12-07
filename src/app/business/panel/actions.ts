@@ -1416,15 +1416,17 @@ export async function upsertB2BClientFollowupAction(payload: {
   const access = await requireSupplierAccess(payload.supplierId);
   if (!access.ok) return { ok: false, error: access.error };
 
-  const frequencyDays = Math.max(
-    1,
-    Math.min(180, Math.round(Number(payload.frequencyDays) || 14))
-  );
+  const rawFreq = Number(payload.frequencyDays);
+  const frequencyDays = Number.isFinite(rawFreq)
+    ? Math.max(0, Math.min(180, Math.round(rawFreq)))
+    : 14;
   const todayIso = getCaracasTodayIso();
   const cleanDate = payload.nextDueDate?.trim().slice(0, 10);
   const nextDueDate =
     cleanDate && /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)
       ? cleanDate
+      : frequencyDays === 0
+      ? todayIso
       : addDaysToIsoDate(todayIso, frequencyDays);
 
   const suggestedProducts = (payload.suggestedProducts ?? [])
@@ -1479,16 +1481,17 @@ export async function markB2BClientFollowupDoneAction(payload: {
   }
 
   const nowIso = new Date().toISOString();
-  const nextDueDate = addDaysToIsoDate(
-    getCaracasTodayIso(),
-    existing.frequency_days
-  );
+  const isSingle = existing.frequency_days <= 0;
+  const nextDueDate = isSingle
+    ? existing.next_due_date
+    : addDaysToIsoDate(getCaracasTodayIso(), existing.frequency_days);
 
   const { data, error } = await access.admin
     .from("b2b_client_followups")
     .update({
       last_contacted_at: nowIso,
       next_due_date: nextDueDate,
+      ...(isSingle ? { active: false } : {}),
       updated_at: nowIso,
     })
     .eq("id", payload.followupId)

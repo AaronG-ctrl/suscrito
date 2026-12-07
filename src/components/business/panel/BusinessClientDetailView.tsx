@@ -15,6 +15,7 @@ import { updateB2BOrderDeliveryStatusAction } from "@/app/business/panel/actions
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { formatFollowupFrequencyShort } from "@/lib/b2bFollowups";
 import { formatB2BAppliedRate, getB2BRateMeta, normalizeB2BRateType } from "@/lib/b2bRates";
 import { buildB2BQuoteWhatsappText } from "@/lib/b2bWhatsapp";
 import { stripGpsFromAddress } from "@/lib/geo";
@@ -174,7 +175,7 @@ export function BusinessClientDetailView({
             <p className="text-[11px] text-secondary">
               {B2B_BUSINESS_TYPE_SHORT_LABELS[businessType]} · Tasa: {rateLabel}
               {followup?.active
-                ? ` · Seguimiento c/${followup.frequency_days}d`
+                ? ` · Seguimiento ${formatFollowupFrequencyShort(followup.frequency_days)}`
                 : ""}
             </p>
           </div>
@@ -214,7 +215,9 @@ export function BusinessClientDetailView({
             >
               <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
               <span>
-                {followup?.active ? `c/${followup.frequency_days}d` : "Seguimiento"}
+                {followup?.active
+                  ? formatFollowupFrequencyShort(followup.frequency_days)
+                  : "Seguimiento"}
               </span>
             </button>
           )}

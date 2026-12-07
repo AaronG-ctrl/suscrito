@@ -12,7 +12,6 @@ import {
   X,
 } from "lucide-react";
 import { updateB2BOrderDeliveryStatusAction } from "@/app/business/panel/actions";
-import type { ReminderSheetTab } from "@/components/business/BusinessRemindersSheet";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -43,6 +42,10 @@ import {
 } from "@/types/business";
 import { BusinessClientPaymentSheet } from "./BusinessClientPaymentSheet";
 import {
+  BusinessFollowupFormSheet,
+  type BusinessFollowupFormTarget,
+} from "./BusinessFollowupFormSheet";
+import {
   buildClientWhatsappUrl,
   formatDateShort,
   normalizeText,
@@ -59,14 +62,10 @@ interface BusinessOrdersTabProps {
   clients: B2BClient[];
   products: PanelProductRow[];
   followups: B2BClientFollowup[];
+  onFollowupsChange: (next: B2BClientFollowup[]) => void;
   rateSnapshot: B2BRateSnapshot;
   appOrigin: string;
   gpsStartingId: string | null;
-  onOpenReminders: (
-    tab?: ReminderSheetTab,
-    clientId?: string | null
-  ) => void;
-  onOpenCreateFollowup: () => void;
   onOpenQuote: (order: PanelOrderRow) => void;
   onStartGps: (order: PanelOrderRow) => void;
 }
@@ -111,11 +110,10 @@ export function BusinessOrdersTab({
   clients,
   products,
   followups,
+  onFollowupsChange,
   rateSnapshot,
   appOrigin,
   gpsStartingId,
-  onOpenReminders,
-  onOpenCreateFollowup,
   onOpenQuote,
   onStartGps,
 }: BusinessOrdersTabProps) {
@@ -125,8 +123,10 @@ export function BusinessOrdersTab({
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [paymentSheet, setPaymentSheet] = useState<{
     clientId: string;
-    orderId: string;
+    orderId: string | null;
   } | null>(null);
+  const [followupFormTarget, setFollowupFormTarget] =
+    useState<BusinessFollowupFormTarget | null>(null);
 
   const todayIso = getCaracasTodayIso();
   const tomorrowIso = addDaysToIsoDate(todayIso, 1);
@@ -601,7 +601,7 @@ export function BusinessOrdersTab({
           <Button
             variant="primary"
             size="sm"
-            onClick={onOpenCreateFollowup}
+            onClick={() => setFollowupFormTarget({ mode: "create" })}
             disabled={clients.length === 0}
           >
             <Plus className="h-3.5 w-3.5" />
@@ -738,15 +738,15 @@ export function BusinessOrdersTab({
                       const waHref = buildOutboxWhatsappHref(item);
                       return (
                         <Card key={item.id} padding="sm" className="space-y-2">
-                          <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-sm font-bold text-ocean dark:text-slate-100">
-                                  {item.title}
+                                <span className="text-sm font-extrabold text-ocean dark:text-slate-100">
+                                  {item.client.business_name}
                                 </span>
-                                <Badge variant={item.urgencyVariant}>
-                                  {item.urgencyLabel}
-                                </Badge>
+                                <span className="text-xs font-semibold text-secondary">
+                                  · {item.title}
+                                </span>
                               </div>
                               <p className="text-xs text-secondary">
                                 {item.subtitle}
@@ -765,15 +765,35 @@ export function BusinessOrdersTab({
                                   WhatsApp
                                 </a>
                               )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onOpenReminders("seguimientos", item.client.id)
-                                }
-                                className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-                              >
-                                Abrir
-                              </button>
+                              {item.kind === "COBRO_FACTURA" ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPaymentSheet({
+                                      clientId: item.client.id,
+                                      orderId: null,
+                                    })
+                                  }
+                                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                                >
+                                  Abonar
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setFollowupFormTarget({
+                                      mode: "edit",
+                                      client: item.client,
+                                      followup: item.followup ?? null,
+                                      suggestion: item.suggestion ?? null,
+                                    })
+                                  }
+                                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                                >
+                                  Editar
+                                </button>
+                              )}
                             </div>
                           </div>
                         </Card>
@@ -801,6 +821,19 @@ export function BusinessOrdersTab({
         onClose={() => setPaymentSheet(null)}
         onSaved={() => {
           setPaymentSheet(null);
+          router.refresh();
+        }}
+      />
+
+      <BusinessFollowupFormSheet
+        open={Boolean(followupFormTarget)}
+        target={followupFormTarget}
+        supplierId={supplier.id}
+        clients={clients}
+        followups={followups}
+        onClose={() => setFollowupFormTarget(null)}
+        onFollowupsChange={(next) => {
+          onFollowupsChange(next);
           router.refresh();
         }}
       />

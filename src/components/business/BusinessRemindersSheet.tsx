@@ -35,6 +35,7 @@ import {
   buildHumanInvoiceFollowupMessage,
   buildWhatsAppUrl,
   diffDaysFromToday,
+  formatFollowupFrequencyShort,
   getCaracasTodayIso,
   type FollowupSuggestion,
   type OutboxItem,
@@ -286,10 +287,13 @@ export function BusinessRemindersSheet({
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const parsedFrequency =
+      formFrequency.trim() === "" ? 0 : Math.max(0, Number(formFrequency) || 0);
+
     const res = await upsertB2BClientFollowupAction({
       supplierId: supplier.id,
       clientId: formClientId,
-      frequencyDays: Number(formFrequency) || 14,
+      frequencyDays: parsedFrequency,
       nextDueDate: formNextDate,
       suggestedProducts: parsedProducts,
       customNote: formNote,
@@ -560,6 +564,17 @@ export function BusinessRemindersSheet({
                       Periodicidad (días)
                     </label>
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setFormFrequency("0")}
+                        className={`h-7 rounded-lg px-2 text-[11px] transition-colors ${
+                          Number(formFrequency) === 0
+                            ? "bg-mint font-bold text-ink"
+                            : "border border-slate-200 font-medium text-secondary hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        Único
+                      </button>
                       {QUICK_FREQUENCY_PRESETS.map((preset) => {
                         const active = Number(formFrequency) === preset;
                         return (
@@ -586,9 +601,10 @@ export function BusinessRemindersSheet({
                         type="number"
                         min={1}
                         max={180}
-                        value={formFrequency}
+                        placeholder="Días"
+                        value={Number(formFrequency) === 0 ? "" : formFrequency}
                         onChange={(e) => setFormFrequency(e.target.value)}
-                        className="h-7 w-16 rounded-lg border border-slate-200 bg-white px-2 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        className="h-7 w-16 rounded-lg border border-slate-200 bg-white px-2 text-xs text-ocean placeholder:text-slate-400 focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                       />
                     </div>
                   </div>
@@ -679,7 +695,9 @@ export function BusinessRemindersSheet({
                             <span className="truncate text-xs font-bold text-ocean dark:text-slate-100">
                               {client.business_name}
                             </span>
-                            <Badge variant="neutral">c/{f.frequency_days}d</Badge>
+                            <Badge variant="neutral">
+                              {formatFollowupFrequencyShort(f.frequency_days)}
+                            </Badge>
                             {!f.active ? (
                               <Badge variant="neutral">Pausado</Badge>
                             ) : diff <= 0 ? (
@@ -818,7 +836,9 @@ export function BusinessRemindersSheet({
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           {item.followup
-                            ? `Atendido (+${item.followup.frequency_days}d)`
+                            ? item.followup.frequency_days <= 0
+                              ? "Atendido"
+                              : `Atendido (+${item.followup.frequency_days}d)`
                             : "Atendido"}
                         </button>
                       </div>
