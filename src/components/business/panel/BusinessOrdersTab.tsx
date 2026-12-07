@@ -8,8 +8,6 @@ import {
   MessageCircle,
   Navigation,
   Plus,
-  Search,
-  X,
 } from "lucide-react";
 import { updateB2BOrderDeliveryStatusAction } from "@/app/business/panel/actions";
 import { Badge } from "@/components/ui/Badge";
@@ -48,7 +46,6 @@ import {
 import {
   buildClientWhatsappUrl,
   formatDateShort,
-  normalizeText,
   STANDARD_DELIVERY_STATUSES,
   type PanelOrderRow,
   type PanelProductRow,
@@ -119,7 +116,6 @@ export function BusinessOrdersTab({
 }: BusinessOrdersTabProps) {
   const router = useRouter();
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("TODO");
-  const [query, setQuery] = useState("");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [paymentSheet, setPaymentSheet] = useState<{
     clientId: string;
@@ -147,26 +143,12 @@ export function BusinessOrdersTab({
     return map;
   }, [orders]);
 
-  const normalizedQuery = useMemo(() => normalizeText(query), [query]);
-
-  function matchesOrderQuery(o: PanelOrderRow): boolean {
-    if (!normalizedQuery) return true;
-    const itemsHay = o.items
-      .map((i) => `${i.product_name} ${i.presentation}`)
-      .join(" ");
-    const hay = normalizeText(
-      `${formatB2BOrderNumber(o.order_number)} #${o.order_number} ${o.order_number} ${o.client?.business_name ?? ""} ${o.client?.phone ?? ""} ${o.notes ?? ""} ${itemsHay}`
-    );
-    return hay.includes(normalizedQuery);
-  }
-
   // 1. Cotizaciones por hacer (POR_COTIZAR) — oldest first
   const toQuoteOrders = useMemo(() => {
     return orders
-      .filter((o) => o.delivery_status === "POR_COTIZAR" && matchesOrderQuery(o))
+      .filter((o) => o.delivery_status === "POR_COTIZAR")
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, normalizedQuery]);
+  }, [orders]);
 
   // 2. Despachos próximos / en progreso (RECIBIDO, PREPARANDO, EN_RUTA)
   // Chronological by scheduled_delivery_date (fallback created_at date), then oldest created_at first
@@ -174,10 +156,9 @@ export function BusinessOrdersTab({
     return orders
       .filter(
         (o) =>
-          (o.delivery_status === "RECIBIDO" ||
-            o.delivery_status === "PREPARANDO" ||
-            o.delivery_status === "EN_RUTA") &&
-          matchesOrderQuery(o)
+          o.delivery_status === "RECIBIDO" ||
+          o.delivery_status === "PREPARANDO" ||
+          o.delivery_status === "EN_RUTA"
       )
       .sort((a, b) => {
         const dateA = a.scheduled_delivery_date || a.created_at.slice(0, 10);
@@ -185,25 +166,23 @@ export function BusinessOrdersTab({
         if (dateA !== dateB) return dateA.localeCompare(dateB);
         return a.created_at.localeCompare(b.created_at);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, normalizedQuery]);
+  }, [orders]);
 
   // 3a. Cotizados esperando respuesta del cliente (COTIZADO) — oldest first (inside Seguimientos)
   const quotedPendingOrders = useMemo(() => {
     return orders
-      .filter((o) => o.delivery_status === "COTIZADO" && matchesOrderQuery(o))
+      .filter((o) => o.delivery_status === "COTIZADO")
       .sort((a, b) => {
         const refA = a.quoted_at || a.created_at;
         const refB = b.quoted_at || b.created_at;
         return refA.localeCompare(refB);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, normalizedQuery]);
+  }, [orders]);
 
   // 3b. Seguimientos de cobro y reposición
   const outboxItems = useMemo(() => {
     const resolved = resolveB2BRateValue("USD", rateSnapshot, null);
-    const feed = buildFollowupOutboxFeed({
+    return buildFollowupOutboxFeed({
       supplierName: supplier.name,
       clients,
       orders,
@@ -212,21 +191,7 @@ export function BusinessOrdersTab({
       activeRate: resolved.rateBs,
       rateLabel: resolved.shortLabel,
     });
-    if (!normalizedQuery) return feed;
-    return feed.filter((item) =>
-      normalizeText(
-        `${item.client.business_name} ${item.client.contact_name ?? ""} ${item.client.phone ?? ""} ${item.title} ${item.subtitle}`
-      ).includes(normalizedQuery)
-    );
-  }, [
-    supplier.name,
-    clients,
-    orders,
-    products,
-    followups,
-    rateSnapshot,
-    normalizedQuery,
-  ]);
+  }, [supplier.name, clients, orders, products, followups, rateSnapshot]);
 
   const totalFollowupsCount = quotedPendingOrders.length + outboxItems.length;
 
@@ -572,110 +537,81 @@ export function BusinessOrdersTab({
   return (
     <>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[190px] flex-1">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar en actividad por comercio, #pedido o producto..."
-              aria-label="Buscar en actividad"
-              className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-xs text-ocean placeholder:text-slate-400 focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Limpiar búsqueda"
-                className="absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-secondary hover:bg-slate-100 hover:text-ocean dark:hover:bg-slate-800 dark:hover:text-slate-100"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
+        <div className="flex items-center gap-2">
           <Button
             variant="primary"
             size="sm"
             onClick={() => setFollowupFormTarget({ mode: "create" })}
             disabled={clients.length === 0}
+            className="shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             Seguimiento
           </Button>
-        </div>
 
-        <div
-          role="tablist"
-          aria-label="Filtros de actividad"
-          className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {(
-            [
-              { id: "TODO", label: "Todo", count: 0 },
-              {
-                id: "COTIZACIONES",
-                label: "Cotizaciones",
-                count: toQuoteOrders.length,
-              },
-              {
-                id: "DESPACHOS",
-                label: "Despachos",
-                count: dispatchOrders.length,
-              },
-              {
-                id: "SEGUIMIENTOS",
-                label: "Seguimientos",
-                count: totalFollowupsCount,
-              },
-            ] as Array<{ id: ActivityFilter; label: string; count: number }>
-          ).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={activityFilter === f.id}
-              onClick={() => setActivityFilter(f.id)}
-              className={`touch-manipulation inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs transition-colors ${
-                activityFilter === f.id
-                  ? "border-mint bg-mint font-bold text-ink"
-                  : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
-              }`}
-            >
-              <span>{f.label}</span>
-              {f.count > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    activityFilter === f.id
-                      ? "bg-ink/10 text-ink"
-                      : "bg-slate-100 text-ocean dark:bg-slate-800 dark:text-slate-200"
-                  }`}
-                >
-                  {f.count}
-                </span>
-              )}
-            </button>
-          ))}
+          <div
+            role="tablist"
+            aria-label="Filtros de actividad"
+            className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {(
+              [
+                { id: "TODO", label: "Todo", count: 0 },
+                {
+                  id: "COTIZACIONES",
+                  label: "Cotizaciones",
+                  count: toQuoteOrders.length,
+                },
+                {
+                  id: "DESPACHOS",
+                  label: "Despachos",
+                  count: dispatchOrders.length,
+                },
+                {
+                  id: "SEGUIMIENTOS",
+                  label: "Seguimientos",
+                  count: totalFollowupsCount,
+                },
+              ] as Array<{ id: ActivityFilter; label: string; count: number }>
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={activityFilter === f.id}
+                onClick={() => setActivityFilter(f.id)}
+                className={`touch-manipulation inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors ${
+                  activityFilter === f.id
+                    ? "border-mint bg-mint font-bold text-ink"
+                    : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
+                }`}
+              >
+                <span>{f.label}</span>
+                {f.count > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      activityFilter === f.id
+                        ? "bg-ink/10 text-ink"
+                        : "bg-slate-100 text-ocean dark:bg-slate-800 dark:text-slate-200"
+                    }`}
+                  >
+                    {f.count}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
 
         {!hasAnyVisible ? (
           <Card padding="md" className="space-y-2.5 text-center text-sm text-secondary">
             <p>
-              {query
-                ? `No hay acciones que coincidan con "${query}".`
-                : "No hay acciones pendientes en esta vista. Para crear pedidos o ver facturas históricas, entra en Comercios."}
+              No hay acciones pendientes en esta vista. Para crear pedidos o ver facturas históricas, entra en Comercios.
             </p>
-            {(query || activityFilter !== "TODO") && (
+            {activityFilter !== "TODO" && (
               <button
                 type="button"
-                onClick={() => {
-                  setQuery("");
-                  setActivityFilter("TODO");
-                }}
+                onClick={() => setActivityFilter("TODO")}
                 className="inline-flex h-8 items-center justify-center rounded-lg border border-slate-200 px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
               >
                 Ver toda la actividad
