@@ -27,8 +27,14 @@ export async function GET(request: Request) {
       );
     }
 
-    const [ordersLatest, ordersCount, paymentsLatest, followupsLatest, clientsCount] =
-      await Promise.all([
+    const [
+      ordersLatest,
+      ordersCount,
+      paymentsLatest,
+      paymentsPendingCount,
+      followupsLatest,
+      clientsCount,
+    ] = await Promise.all([
         admin
           .from("b2b_orders")
           .select("updated_at")
@@ -48,6 +54,11 @@ export async function GET(request: Request) {
           .limit(1)
           .maybeSingle<{ created_at: string }>(),
         admin
+          .from("b2b_client_payments")
+          .select("id", { count: "exact", head: true })
+          .eq("supplier_id", supplier.id)
+          .eq("status", "EN_REVISION"),
+        admin
           .from("b2b_client_followups")
           .select("updated_at")
           .eq("supplier_id", supplier.id)
@@ -64,6 +75,7 @@ export async function GET(request: Request) {
       ordersCount.count ?? 0,
       ordersLatest.data?.updated_at ?? "",
       paymentsLatest.data?.created_at ?? "",
+      paymentsPendingCount.count ?? 0,
       followupsLatest.data?.updated_at ?? "",
       clientsCount.count ?? 0,
     ].join("|");
@@ -112,7 +124,8 @@ export async function GET(request: Request) {
     admin
       .from("b2b_client_payments")
       .select("id", { count: "exact", head: true })
-      .eq("client_id", clientId),
+      .eq("client_id", clientId)
+      .eq("status", "EN_REVISION"),
     admin
       .from("b2b_products")
       .select("updated_at")

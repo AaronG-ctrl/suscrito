@@ -1,4 +1,5 @@
 import type { BadgeVariant } from "@/components/ui/Badge";
+import type { PaymentProofPrecheckResult } from "@/types/domain";
 
 export type B2BBusinessType =
   | "general"
@@ -172,6 +173,10 @@ export interface B2BSupplier {
   city: string;
   schedule_text: string | null;
   default_iva_pct: number;
+  pago_movil_bank?: string | null;
+  pago_movil_phone?: string | null;
+  pago_movil_document?: string | null;
+  pago_movil_qr_url?: string | null;
   active: boolean;
   created_at: string;
 }
@@ -320,6 +325,10 @@ export interface B2BClientPayment {
   paid_at: string;
   recorded_by_user_id: string | null;
   notes: string | null;
+  ai_precheck?: PaymentProofPrecheckResult | null;
+  reviewed_by_user_id?: string | null;
+  reviewed_at?: string | null;
+  rejection_reason?: string | null;
   created_at: string;
 }
 

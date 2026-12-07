@@ -334,6 +334,7 @@ export default async function BusinessPanelPage() {
   }));
 
   const followups = (followupRows ?? []) as B2BClientFollowup[];
+  const pendingPayments = allPayments.filter((p) => p.status === "EN_REVISION");
 
   return (
     <>
@@ -344,6 +345,7 @@ export default async function BusinessPanelPage() {
         clients={clients}
         products={products}
         followups={followups}
+        pendingPayments={pendingPayments}
         wholesalers={wholesalers}
         purchases={purchases}
         wholesalerPayments={wholesalerPayments}
