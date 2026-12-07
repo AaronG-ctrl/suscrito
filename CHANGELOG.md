@@ -9,7 +9,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ### Changed
 - **Seguimientos individuales aislados y periodicidad `Único` (`BusinessOrdersTab.tsx`, `BusinessFollowupFormSheet.tsx`, `b2bFollowups.ts`):**
   - Agregado el nombre del comercio en cada ítem de `Seguimientos` en `Actividad`, estandarizando los títulos a **`Seguimiento de factura por cobrar`** y **`Sugerencia de pedido`** y removiendo las etiquetas redundantes de la derecha.
-  - Reemplazado el botón `Abrir` (que abría toda la bandeja) por acciones individuales: **`Abonar`** en cobranza y **`Editar`** en seguimientos de pedido/sugerencias.
+  - Reemplazado el botón `Abrir` (que abría toda la bandeja): en cobranza queda únicamente **`WhatsApp`** y en seguimientos de pedido/sugerencias queda **`WhatsApp`** + **`Editar`**.
   - Eliminada la barra de búsqueda de `Actividad` y alineado el botón **`+ Seguimiento`** a la izquierda en la misma fila que los filtros (`Todo`, `Cotizaciones`, `Despachos`, `Seguimientos`).
   - Creado `BusinessFollowupFormSheet.tsx` para aislar tanto `+ Seguimiento` (con selector de comercio) como `Editar` (sin selector de comercio), incorporando la opción **`Único`** (`frequency_days = 0`) a la izquierda de `7d`, toggle `Activo/Pausado`, `Atendido` y `Eliminar`.
 - **Limpieza y rotación automática en Bandeja de Seguimientos B2B (`BusinessRemindersSheet.tsx`, `src/lib/b2bFollowups.ts`):**
