@@ -27,9 +27,9 @@ export const dynamic = "force-dynamic";
 export default async function BusinessHomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ repeat?: string }>;
+  searchParams: Promise<{ repeat?: string; editQuote?: string }>;
 }) {
-  const { repeat } = await searchParams;
+  const { repeat, editQuote } = await searchParams;
   const supplier = await getDefaultB2BSupplier();
   const context = await getUserB2BContext(supplier?.id ?? null);
 
@@ -44,6 +44,7 @@ export default async function BusinessHomePage({
   let catalogRate: { rateBs: number; shortLabel: string } | null = null;
   let lastOrder: B2BLastOrderSummary | null = null;
   let autoRepeatOrder: B2BAutoRepeatOrder | null = null;
+  let editQuoteOrder: B2BAutoRepeatOrder | null = null;
   let pendingQuotesCount = 0;
 
   if (supplier) {
@@ -176,6 +177,59 @@ export default async function BusinessHomePage({
           }
         }
       }
+
+      const editQuoteId = editQuote?.trim();
+      if (editQuoteId) {
+        const { data: quoteOrder } = await clientReader
+          .from("b2b_orders")
+          .select(
+            "id, order_number, includes_iva, payment_modality, scheduled_delivery_date, delivery_address, notes"
+          )
+          .eq("id", editQuoteId)
+          .eq("client_id", context.clientProfile.id)
+          .in("delivery_status", ["POR_COTIZAR", "COTIZADO"])
+          .maybeSingle<
+            Pick<
+              B2BOrder,
+              | "id"
+              | "order_number"
+              | "includes_iva"
+              | "payment_modality"
+              | "scheduled_delivery_date"
+              | "delivery_address"
+              | "notes"
+            >
+          >();
+
+        if (quoteOrder) {
+          const { data: quoteItems } = await clientReader
+            .from("b2b_order_items")
+            .select("product_id, qty")
+            .eq("order_id", quoteOrder.id)
+            .order("created_at", { ascending: true });
+
+          const editItems = (
+            (quoteItems ?? []) as Array<Pick<B2BOrderItem, "product_id" | "qty">>
+          )
+            .filter((i): i is { product_id: string; qty: number } =>
+              Boolean(i.product_id)
+            )
+            .map((i) => ({ productId: i.product_id, qty: i.qty }));
+
+          if (editItems.length > 0) {
+            editQuoteOrder = {
+              id: quoteOrder.id,
+              orderNumber: quoteOrder.order_number,
+              includesIva: quoteOrder.includes_iva,
+              paymentModality: quoteOrder.payment_modality,
+              scheduledDeliveryDate: quoteOrder.scheduled_delivery_date,
+              deliveryAddress: quoteOrder.delivery_address,
+              notes: quoteOrder.notes,
+              items: editItems,
+            };
+          }
+        }
+      }
     }
   }
 
@@ -252,6 +306,7 @@ export default async function BusinessHomePage({
         initialClientData={initialClientData}
         lastOrder={lastOrder}
         autoRepeatOrder={autoRepeatOrder}
+        editQuoteOrder={editQuoteOrder}
         catalogPricesById={catalogPricesById}
         catalogRate={catalogRate}
       />

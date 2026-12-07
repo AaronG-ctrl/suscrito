@@ -41,6 +41,7 @@ import {
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
   formatB2BOrderNumber,
+  isB2BOrderBillable,
   type B2BClient,
   type B2BClientFollowup,
   type B2BDeliveryStatus,
@@ -574,20 +575,23 @@ export function BusinessOrdersTab({
               </Button>
             )}
 
-            {mode === "DISPATCH" && balanceUsd > 0 && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() =>
-                  setPaymentSheet({
-                    clientId: order.client_id,
-                    orderId: order.id,
-                  })
-                }
-              >
-                Abonar
-              </Button>
-            )}
+            {mode === "DISPATCH" &&
+              isB2BOrderBillable(order) &&
+              order.payment_status !== "PAGADO" &&
+              balanceUsd > 0 && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() =>
+                    setPaymentSheet({
+                      clientId: order.client_id,
+                      orderId: order.id,
+                    })
+                  }
+                >
+                  Abonar
+                </Button>
+              )}
 
             {clientWa && (
               <a

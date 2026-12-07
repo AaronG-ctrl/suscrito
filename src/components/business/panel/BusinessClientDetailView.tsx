@@ -540,15 +540,17 @@ export function BusinessClientDetailView({
                       </Button>
                     )}
 
-                    {!isQuoteStage && balanceUsd > 0 && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => onOpenPayment(order.id)}
-                      >
-                        Abonar
-                      </Button>
-                    )}
+                    {isB2BOrderBillable(order) &&
+                      order.payment_status !== "PAGADO" &&
+                      balanceUsd > 0 && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => onOpenPayment(order.id)}
+                        >
+                          Abonar
+                        </Button>
+                      )}
 
                     {clientWa && (
                       <a

@@ -7,6 +7,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed & Added
+- **Pulido del flujo de cotizaciones B2B (`BusinessQuoteEditorSheet.tsx`, `BusinessCatalogView.tsx`, `BusinessQuoteDecisionActions.tsx`, `BusinessClientDetailView.tsx`, `BusinessOrdersTab.tsx`):**
+  - El editor de cotizaciones del proveedor muestra las condiciones elegidas por el cliente en modo lectura (con botón `Editar` opcional) y mantiene fija la pantalla de resumen tras enviar el presupuesto sin reabrir el formulario por `router.refresh()`.
+  - El cliente ahora puede editar productos y parámetros de entrega de una cotización (`POR_COTIZAR` o `COTIZADO`) desde `/business/cuenta` vía `/business?editQuote=[id]`, descartando automáticamente la cotización anterior al enviar la nueva.
+  - Corregido el vaciado del carrito tras enviar una cotización (`hydratedSourceRef` + limpieza de `localStorage`).
+  - Ocultado el botón `Abonar` en cotizaciones/pedidos cancelados o pagados en su totalidad.
 - **Sincronización bidireccional en vivo B2B (`/api/business/sync-version`, `BusinessLiveSync.tsx`):**
   - Actualización automática sin recargar la página en `/business`, `/business/cuenta` y `/business/panel` cuando se solicitan cotizaciones, se envían precios (`COTIZADO`), se aprueban/rechazan presupuestos, cambian estados de despacho o se registran abonos (compatible con sesiones normales y enlaces mágicos).
 - **Prellenado inteligente y protección de ficha en enlace mágico (`src/app/business/page.tsx`, `BusinessCatalogView.tsx`, `src/app/business/actions.ts`):**

@@ -1850,7 +1850,8 @@ export async function confirmB2BOrderQuoteAction(payload: {
       updated_at: nowIso,
     })
     .eq("id", order.id)
-    .eq("supplier_id", payload.supplierId);
+    .eq("supplier_id", payload.supplierId)
+    .in("delivery_status", ["POR_COTIZAR", "COTIZADO"]);
 
   if (orderUpdErr) {
     return { ok: false, error: orderUpdErr.message };
