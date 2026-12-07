@@ -7,6 +7,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Changed
+- **Fase 4 modularización interna del Panel Proveedor (`src/components/business/BusinessPanelClient.tsx`, `src/components/business/panel/*`):**
+  - Extraídos los módulos `panelShared.ts`, `BusinessOrdersTab.tsx`, `BusinessClientsTab.tsx`, `BusinessCatalogTab.tsx`, `BusinessSummaryTab.tsx` y `BusinessCreateOrderSheet.tsx` desde `BusinessPanelClient.tsx` para reducir el archivo orquestador de ~2,890 líneas a ~310 líneas, manteniendo intactos los exports públicos (`PanelKpis`, `PanelOrderRow`, `PanelProductRow`) y sin cambios visuales ni funcionales.
 - **Fase 3 claridad financiera en `/business/cuenta` y dark mode en `/business/registro`:**
   - Reorganizados los KPIs en `src/app/business/cuenta/page.tsx` dando protagonismo al **Saldo pendiente** con su equivalente estimado en Bs. (según la tasa asignada del comercio) y moviendo `Total despachado` y `Total abonado` a una fila secundaria.
   - Anclados los presupuestos en estado `COTIZADO` bajo la sección prioritaria **`Requiere tu aprobación`** arriba del historial de pedidos.
