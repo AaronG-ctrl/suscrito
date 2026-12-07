@@ -124,6 +124,8 @@
   - Nuevo endpoint [`/api/business/payment-proof`](../../src/app/api/business/payment-proof/route.ts) para subir comprobantes al bucket `payment_proofs` (compatible con sesiones normales y enlaces mágicos) y ejecutar pre-verificación gratuita con Gemini si `GEMINI_API_KEY` está configurada, degradando sin fricción a verificación manual si no aplica.
   - Nuevo componente [`BusinessClientPaySheet.tsx`](../../src/components/business/BusinessClientPaySheet.tsx) integrado en [`/business/cuenta`](../../src/app/business/cuenta/page.tsx) con botón **Reportar Pago Móvil** (abono general FIFO por antigüedad con vista previa en vivo) y **Abonar** por factura, copia en 1 toque de los datos y monto en Bs., subida de comprobante y sección **Pagos por aplicar** (`EN_REVISION`).
   - Nuevas acciones `approveB2BClientPaymentAction` y `rejectB2BClientPaymentAction` en [`src/app/business/panel/actions.ts`](../../src/app/business/panel/actions.ts) exclusivas para `owner` / `admin`, y componente [`BusinessPendingPaymentsSection.tsx`](../../src/components/business/panel/BusinessPendingPaymentsSection.tsx) en `Actividad` para revisar el comprobante, ver la pre-revisión IA y aprobar/aplicar o rechazar en 1 toque.
+- **Corrección de recursión infinita RLS entre `orders` y `routes` (`fix/orders-rls-recursion` — migración `20261207_fix_orders_routes_rls_recursion.sql` aplicada en Supabase):**
+  - Creado el esquema no expuesto `private` con funciones `SECURITY DEFINER` (`private.is_route_shopper(uuid)` y `private.client_has_active_order_on_route(uuid)`) y actualizadas las políticas RLS de `public.orders` y `public.routes` (`TO authenticated`) para romper la dependencia circular al confirmar planes en `/cliente/onboarding`.
 
 ---
 

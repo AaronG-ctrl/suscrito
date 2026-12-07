@@ -7,6 +7,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed & Added
+- **Corrección de recursión infinita RLS entre `orders` y `routes` (`fix/orders-rls-recursion`):**
+  - Migración `20261207_fix_orders_routes_rls_recursion.sql` en Supabase: creadas las funciones `SECURITY DEFINER` `private.is_route_shopper(uuid)` y `private.client_has_active_order_on_route(uuid)` en el esquema no expuesto `private`, y actualizadas las políticas RLS `"Comprador gestiona pedidos de su ruta"`, `"Comprador actualiza entrega de su ruta"` (`public.orders`) y `"Cliente ve ubicacion de su ruta activa"` (`public.routes`) para eliminar el error `infinite recursion detected in policy for relation "orders"` al confirmar en `/cliente/onboarding`.
 - **Pago Móvil directo para Negocios Clientes y aprobación por propietarias (`feat/b2b-client-pago-movil`):**
   - Migración `20261207_add_b2b_pago_movil_and_payment_review.sql` en Supabase: datos de Pago Móvil (Banco Provincial, `0412-3036279`, C.I. `14518040`, y campo `pago_movil_qr_url` listo para QR futuro) en `b2b_suppliers`, más `ai_precheck`, `reviewed_by_user_id`, `reviewed_at` y `rejection_reason` en `b2b_client_payments`.
   - Nuevo endpoint `/api/business/payment-proof` para subir comprobantes (sesión normal o enlace mágico) con pre-verificación IA gratuita opcional (degrada a revisión manual sin bloquear) y generación de URLs firmadas para revisión.
