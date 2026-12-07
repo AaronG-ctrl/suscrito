@@ -3,11 +3,16 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Bell,
   Calendar,
   Clock,
+  FileCheck2,
   MessageCircle,
   Navigation,
   Plus,
+  Receipt,
+  Repeat,
+  Sparkles,
 } from "lucide-react";
 import { updateB2BOrderDeliveryStatusAction } from "@/app/business/panel/actions";
 import { Badge } from "@/components/ui/Badge";
@@ -79,7 +84,20 @@ const ACTIVITY_COLOR_META: Record<
 };
 
 const ACTIVITY_TAG_BASE_CLASS =
-  "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold";
+  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold";
+
+function renderOutboxFollowupIcon(item: OutboxItem) {
+  if (item.kind === "COBRO_FACTURA") {
+    return <Receipt className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  }
+  if (item.suggestion) {
+    return <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  }
+  if (item.followup && item.followup.frequency_days <= 0) {
+    return <Bell className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  }
+  return <Repeat className="h-3 w-3 shrink-0" aria-hidden="true" />;
+}
 
 interface BusinessOrdersTabProps {
   supplier: B2BSupplier;
@@ -421,6 +439,9 @@ export function BusinessOrdersTab({
             <span
               className={`${ACTIVITY_TAG_BASE_CLASS} ${ACTIVITY_COLOR_META[activityCategory].tagClass}`}
             >
+              {mode === "QUOTED_FOLLOWUP" && (
+                <FileCheck2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              )}
               {activityLabel}
             </span>
             {mode === "DISPATCH" && (
@@ -756,6 +777,7 @@ export function BusinessOrdersTab({
                                 <span
                                   className={`${ACTIVITY_TAG_BASE_CLASS} ${ACTIVITY_COLOR_META.SEGUIMIENTOS.tagClass}`}
                                 >
+                                  {renderOutboxFollowupIcon(item)}
                                   {item.title}
                                 </span>
                               </div>
