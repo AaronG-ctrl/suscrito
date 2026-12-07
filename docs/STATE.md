@@ -61,6 +61,9 @@
 - **Propietarias Insumos Fasano y canales WhatsApp duales:**
   - Cuentas `owner` activas para **Rosa Fasano** (`0412-0156213`) y **Liset Fasano** (`0412-3036279`) vinculadas en `b2b_supplier_members` y visibles en `Equipo` (`BusinessTeamSheet.tsx`).
   - Selector igualitario de canales WhatsApp (`BusinessWhatsappChannels.tsx`) en `/business` (cabecera, consulta por producto, carrito invitado y confirmación de pedido) mostrando ambas líneas sin jerarquía visual entre propietarias.
+- **Fase 1 UX minimalista en `/business/panel` (`BusinessPanelClient.tsx`):**
+  - Buscador rápido en `Pedidos` (por `#pedido`, comercio, teléfono o ítems) y pills de estado en carrusel horizontal de una sola línea.
+  - Buscador + filtro **`Con saldo`** en `Comercios`, tarjetas minimalistas con máximo 3 acciones directas (`Invitar` / `Seguimiento`, `Ajustes`, `+ Pedido`) y `BottomSheet` **"Configurar comercio"** para editar rubro, tasa asignada (incluida personalizada), seguimiento WhatsApp, pin GPS y enlace de invitación.
 
 ---
 

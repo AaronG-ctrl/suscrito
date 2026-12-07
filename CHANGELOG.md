@@ -6,6 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Changed
+- **Fase 1 UX minimalista y agilidad en `/business/panel` (`src/components/business/BusinessPanelClient.tsx`):**
+  - Agregado buscador rápido en `Pedidos` (por `#pedido`, comercio, teléfono o productos) y convertidos los pills de filtro de estado a carrusel horizontal en una sola línea para móvil.
+  - Agregado buscador en `Comercios` y pill de filtro rápido **`Con saldo`** con contador de comercios con deuda pendiente.
+  - Simplificadas las tarjetas de `Comercios` mostrando rubro/tasa en una línea discreta y hasta 3 acciones directas (`Invitar` o `Seguimiento`, `Ajustes`, `+ Pedido`).
+  - Movidos los controles de tipo de comercio, tasa asignada (incluida tasa personalizada en Bs.), pin GPS, seguimiento WhatsApp y enlace prellenado al `BottomSheet` **"Configurar comercio"**.
+
 ### Added
 - **Suscrito Business (Tasas por cliente y Opciones avanzadas de tasa):**
   - Migración SQL [`supabase/migrations/20261206_add_b2b_client_rates.sql`](./supabase/migrations/20261206_add_b2b_client_rates.sql) aplicada en Supabase: `preferred_rate_type` y `custom_rate_bs` en `b2b_clients`, más `exchange_rate_type` y `exchange_rate_label` en `b2b_orders` y `b2b_client_payments`.
