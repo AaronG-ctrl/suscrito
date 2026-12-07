@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   ClipboardList,
-  Home,
+  Droplet,
   LogIn,
   Package,
   ReceiptText,
@@ -169,7 +169,7 @@ export function BusinessShell({
               aria-label="Cambiar a Suscrito Hogar"
               className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-ocean transition-colors hover:border-mint/60 hover:bg-mint/10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-mint/50"
             >
-              <Home className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+              <Droplet className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
               <span className="hidden sm:inline">Hogar</span>
             </Link>
             <ThemeToggle />

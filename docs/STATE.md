@@ -1,6 +1,6 @@
 # Estado actual del proyecto (Suscrito)
 
-> **Última actualización:** 2026-12-06  
+> **Última actualización:** 2026-12-07  
 > **Versión estable:** `v1.0.0` (rama `main`, tag `v1.0.0`)  
 > **Producción en vivo:** https://suscrito-omega.vercel.app (Suscrito Hogar `v1.0.0` + Suscrito Business completo: Sesiones 1–9 + persistencia de sesión)  
 > **Supabase:** `tqtoukpnlgztcttrxcsh` (22 tablas en `public`: 9 Hogar + 13 `b2b_*`, todas con RLS activo)
@@ -9,7 +9,7 @@
 
 ## Qué funciona y está verificado en producción (`v1.0.0`)
 
-- **Autenticación, persistencia de sesión y control de roles (`src/middleware.ts`, `src/lib/authRedirect.ts`, `SessionKeepAlive.tsx`, `WelcomeFlow.tsx`):** acceso protegido por rol para `/cliente/*`, `/comprador/*` y `/admin/*`, más `/login`, `/registro` y `/auth/callback`; cookies persistentes de 400 días, refresco automático al volver a la PWA móvil y redirección desde `/` mostrando la pantalla de bienvenida animada (`SuscritoLogo` + `Suscrito`, con insignia `Negocios` y eslogan `"Negocio en modo piloto automático."` cuando el destino es `/business*`) mientras carga el panel correspondiente.
+- **Autenticación, persistencia de sesión y control de roles (`src/middleware.ts`, `src/lib/authRedirect.ts`, `SessionKeepAlive.tsx`, `WelcomeFlow.tsx`):** acceso protegido por rol para `/cliente/*`, `/comprador/*` y `/admin/*`, más `/login`, `/registro` y `/auth/callback`; cookies persistentes de 400 días, refresco automático al volver a la PWA móvil y redirección desde `/` mostrando la pantalla de bienvenida animada (`SuscritoLogo` + `Suscrito`, con eslogan `"Tus botellones de agua en piloto automático."`, o insignia `Negocios` y eslogan `"Tu negocio en piloto automático."` cuando el destino es `/business*`) mientras carga el panel correspondiente.
 - **Flujo de cliente (`/cliente/*`):** onboarding asistido con Gemini IA (`/api/ai/onboarding`), selector de dirección en mapa (`AddressMapPicker`), checkout con tasa BCV y subida/precheck de comprobantes de Pago Móvil o Binance (`/api/ai/precheck-payment`), control de suscripción y seguimiento en vivo (`LiveDeliveryMap`).
 - **Flujo de comprador/conductor (`/comprador/*`):** dashboard de rutas, check-in, pantalla de compras con validación OCR de facturas (`/api/ai/validate-receipt`), billetera y pantalla de reparto (`RouteDeliveryClient`).
 - **GPS interno 100% dentro de Suscrito (`DriverNavigationOverlay.tsx` + `/api/geo/route`):**
@@ -115,6 +115,10 @@
   - En [`BusinessQuoteEditorSheet.tsx`](../../src/components/business/BusinessQuoteEditorSheet.tsx), las condiciones elegidas por el cliente (IVA, modalidad, plazo de crédito, fecha de entrega y dirección/notas) se muestran en una tarjeta de solo lectura con botón `Editar` opcional; además se estabilizó `lastOrderIdRef` para que `router.refresh()` no borre la vista de resumen tras enviar un presupuesto, y `confirmB2BOrderQuoteAction` aplica actualización atómica sobre estados `POR_COTIZAR` / `COTIZADO`.
   - Agregada edición completa de cotizaciones desde el cliente (`/business/cuenta` → `Editar cotización` / `Editar productos o entrega` → `/business?editQuote=[id]`), descartando automáticamente (`CANCELADO`/`ANULADO`) la cotización anterior al enviar la nueva, y limpiando `localStorage` + carrito de forma definitiva al confirmar (`hydratedSourceRef`).
   - Ocultado el botón `Abonar` en órdenes canceladas o pagadas en su totalidad en [`BusinessClientDetailView.tsx`](../../src/components/business/panel/BusinessClientDetailView.tsx) y [`BusinessOrdersTab.tsx`](../../src/components/business/panel/BusinessOrdersTab.tsx), y endurecida la respuesta del cliente en [`BusinessQuoteDecisionActions.tsx`](../../src/components/business/BusinessQuoteDecisionActions.tsx).
+- **Actualización de eslóganes e ícono de gota de agua (`chore/actualizar-esloganes`):**
+  - Actualizado el eslogan de Suscrito normal a `"Tus botellones de agua en piloto automático"` en [`WelcomeFlow.tsx`](../../src/components/landing/WelcomeFlow.tsx), [`layout.tsx`](../../src/app/layout.tsx), [`manifest.webmanifest`](../../public/manifest.webmanifest), [`prompts.ts`](../../src/lib/ai/prompts.ts) y [`templates.ts`](../../src/lib/whatsapp/templates.ts).
+  - Actualizado el eslogan de Suscrito Negocios a `"Tu negocio en piloto automático."` en [`WelcomeFlow.tsx`](../../src/components/landing/WelcomeFlow.tsx).
+  - Reemplazado el ícono de casita (`Home`) por una gota de agua (`Droplet`) para el selector de Suscrito normal en [`BusinessShell.tsx`](../../src/components/business/BusinessShell.tsx) y [`ModeSwitcher.tsx`](../../src/components/layout/ModeSwitcher.tsx).
 
 ---
 

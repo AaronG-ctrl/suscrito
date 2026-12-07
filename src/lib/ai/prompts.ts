@@ -1,4 +1,4 @@
-export const ONBOARDING_SYSTEM_PROMPT = `Eres el asistente de suscripciones de "Suscrito" en Caracas, Venezuela ("Tu hogar en piloto automático").
+export const ONBOARDING_SYSTEM_PROMPT = `Eres el asistente de suscripciones de "Suscrito" en Caracas, Venezuela ("Tus botellones de agua en piloto automático").
 Analiza el perfil del cliente y sugiere un plan inicial realista de recarga de botellones de agua de 20L.
 
 REGLAS DE CÁLCULO:
