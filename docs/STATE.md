@@ -126,6 +126,8 @@
   - Nuevas acciones `approveB2BClientPaymentAction` y `rejectB2BClientPaymentAction` en [`src/app/business/panel/actions.ts`](../../src/app/business/panel/actions.ts) exclusivas para `owner` / `admin`, y componente [`BusinessPendingPaymentsSection.tsx`](../../src/components/business/panel/BusinessPendingPaymentsSection.tsx) en `Actividad` para revisar el comprobante, ver la pre-revisión IA y aprobar/aplicar o rechazar en 1 toque.
 - **Corrección de recursión infinita RLS entre `orders` y `routes` (`fix/orders-rls-recursion` — migración `20261207_fix_orders_routes_rls_recursion.sql` aplicada en Supabase):**
   - Creado el esquema no expuesto `private` con funciones `SECURITY DEFINER` (`private.is_route_shopper(uuid)` y `private.client_has_active_order_on_route(uuid)`) y actualizadas las políticas RLS de `public.orders` y `public.routes` (`TO authenticated`) para romper la dependencia circular al confirmar planes en `/cliente/onboarding`.
+- **QR de Pago Móvil en `/cliente/pagar/[id]` (`feat/pago-movil-qr`):**
+  - Agregada la imagen recortada del QR (`public/images/pago-movil-qr.png`) dentro de la pestaña `Pago Móvil (Bs.)` en [`PaymentCheckoutClient.tsx`](../../src/components/cliente/PaymentCheckoutClient.tsx).
 
 ---
 

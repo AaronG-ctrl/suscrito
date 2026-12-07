@@ -7,6 +7,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed & Added
+- **QR de Pago Móvil en `/cliente/pagar/[id]` (`feat/pago-movil-qr`):**
+  - Agregado el QR recortado (`public/images/pago-movil-qr.png`) en la pestaña `Pago Móvil (Bs.)` de `PaymentCheckoutClient.tsx`.
 - **Corrección de recursión infinita RLS entre `orders` y `routes` (`fix/orders-rls-recursion`):**
   - Migración `20261207_fix_orders_routes_rls_recursion.sql` en Supabase: creadas las funciones `SECURITY DEFINER` `private.is_route_shopper(uuid)` y `private.client_has_active_order_on_route(uuid)` en el esquema no expuesto `private`, y actualizadas las políticas RLS `"Comprador gestiona pedidos de su ruta"`, `"Comprador actualiza entrega de su ruta"` (`public.orders`) y `"Cliente ve ubicacion de su ruta activa"` (`public.routes`) para eliminar el error `infinite recursion detected in policy for relation "orders"` al confirmar en `/cliente/onboarding`.
 - **Pago Móvil directo para Negocios Clientes y aprobación por propietarias (`feat/b2b-client-pago-movil`):**

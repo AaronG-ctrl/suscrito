@@ -423,6 +423,17 @@ export function PaymentCheckoutClient({
               <p className="text-xs font-bold uppercase tracking-wide text-secondary">
                 Datos de Pago Móvil
               </p>
+              <div className="flex flex-col items-center rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/pago-movil-qr.png"
+                  alt="Código QR Pago Móvil"
+                  className="h-48 w-48 rounded-lg object-contain"
+                />
+                <span className="mt-2 text-[11px] text-secondary">
+                  Escanea este QR desde tu app bancaria
+                </span>
+              </div>
               <p className="text-sm font-bold text-ocean">{pagoMovilInfo}</p>
               <div className="flex flex-wrap gap-2">
                 <Button
