@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { Building2, Home } from "lucide-react";
+import { Building2, Droplet } from "lucide-react";
 
 interface ModeSwitcherProps {
   activeMode: "hogar" | "business";
@@ -45,7 +45,7 @@ export function ModeSwitcher({
             : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
         }`}
       >
-        <Home className={`h-3 w-3 shrink-0 ${iconVisibility}`} />
+        <Droplet className={`h-3 w-3 shrink-0 ${iconVisibility}`} />
         <span>Hogar</span>
       </Link>
 

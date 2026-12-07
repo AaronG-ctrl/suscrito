@@ -107,14 +107,14 @@ export function WelcomeFlow({
           <p className="animate-rise-2 mt-4 max-w-[300px] text-[1.4rem] font-semibold leading-[1.25] tracking-[-0.015em] text-slate-200 [text-wrap:balance] sm:max-w-md sm:text-[1.65rem]">
             {isBusinessMode ? (
               <>
-                Negocio en modo{" "}
+                Tu negocio en{" "}
                 <span className="bg-gradient-to-r from-[#00D4B2] to-[#7EEBD8] bg-clip-text text-transparent">
                   piloto automático.
                 </span>
               </>
             ) : (
               <>
-                Tu hogar en{" "}
+                Tus botellones de agua en{" "}
                 <span className="bg-gradient-to-r from-[#00D4B2] to-[#7EEBD8] bg-clip-text text-transparent">
                   piloto automático.
                 </span>
@@ -197,7 +197,7 @@ export function WelcomeFlow({
             </h1>
 
             <p className="text-base leading-relaxed text-secondary sm:text-lg dark:text-slate-400">
-              Pon tu hogar en piloto automático con{" "}
+              Pon tus botellones de agua en piloto automático con{" "}
               <strong className="font-semibold text-ocean dark:text-slate-100">Suscrito</strong>.
               Recibe tus botellones de 20L en tu puerta; nosotros nos ocupamos del resto.
             </p>

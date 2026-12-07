@@ -2,7 +2,7 @@ import type { WhatsAppTemplateName } from "@/types/domain";
 
 const TEMPLATE_BODIES: Record<WhatsAppTemplateName, string> = {
   suscrito_confirmacion_t24h: [
-    "Hola {{1}}, tu hogar sigue en piloto automático con Suscrito.",
+    "Hola {{1}}, tus botellones de agua siguen en piloto automático con Suscrito.",
     "",
     "Mañana toca tu recarga programada de *{{2}}* ({{3}}).",
     "",

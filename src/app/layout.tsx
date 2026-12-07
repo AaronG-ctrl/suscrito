@@ -13,7 +13,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "Suscrito — Tu hogar en piloto automático",
+    default: "Suscrito — Tus botellones de agua en piloto automático",
     template: "%s | Suscrito",
   },
   description:

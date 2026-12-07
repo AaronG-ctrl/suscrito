@@ -19,6 +19,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - El checkout ahora reutiliza los datos ya guardados del comercio y solicita únicamente los campos obligatorios faltantes (como teléfono o dirección), protegiendo `business_name` para evitar sobrescrituras accidentales en `b2b_clients`.
 
 ### Changed
+- **Eslóganes e ícono de gota de agua (`WelcomeFlow.tsx`, `layout.tsx`, `manifest.webmanifest`, `prompts.ts`, `templates.ts`, `BusinessShell.tsx`, `ModeSwitcher.tsx`):**
+  - Actualizado el eslogan de Suscrito normal de `"Tu hogar en piloto automático"` a `"Tus botellones de agua en piloto automático"`.
+  - Corregido el eslogan de Suscrito Negocios a `"Tu negocio en piloto automático."`.
+  - Cambiado el ícono de casita (`Home`) por una gota de agua (`Droplet`) para identificar Suscrito normal en `ModeSwitcher` y `BusinessShell`.
 - **Iconos diferenciadores en etiquetas de `Seguimientos` (`BusinessOrdersTab.tsx`):**
   - Agregado un ícono específico en cada etiqueta violeta dentro de `Actividad -> Seguimientos` para diferenciarlos visualmente: `FileCheck2` (`Presupuesto listo`), `Receipt` (`Seguimiento de factura por cobrar`), `Sparkles` (`Sugerencia de pedido`), `Repeat` (`Seguimiento para nuevo pedido`) y `Bell` (`Recordatorio único`).
 - **Enlaces mágicos automáticos en mensajes WhatsApp B2B (`b2bWhatsapp.ts`, `b2bFollowups.ts`, `BusinessOrdersTab.tsx`, `BusinessClientDetailView.tsx`, `BusinessQuoteEditorSheet.tsx`, `BusinessRemindersSheet.tsx`):**
