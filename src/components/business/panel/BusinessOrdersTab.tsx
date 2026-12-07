@@ -701,20 +701,7 @@ export function BusinessOrdersTab({
                                   WhatsApp
                                 </a>
                               )}
-                              {item.kind === "COBRO_FACTURA" ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPaymentSheet({
-                                      clientId: item.client.id,
-                                      orderId: null,
-                                    })
-                                  }
-                                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-                                >
-                                  Abonar
-                                </button>
-                              ) : (
+                              {item.kind !== "COBRO_FACTURA" && (
                                 <button
                                   type="button"
                                   onClick={() =>
