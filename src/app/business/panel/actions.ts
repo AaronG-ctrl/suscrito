@@ -361,7 +361,7 @@ export async function createB2BClientAction(payload: {
     return { ok: false, error: "El nombre del comercio es obligatorio." };
   }
 
-  const termsDays = Math.max(0, Math.round(Number(payload.paymentTermsDays ?? 7)));
+  const termsDays = Math.max(0, Math.round(Number(payload.paymentTermsDays ?? 14)));
   const preferredRateType: B2BRateType = isValidB2BRateType(payload.preferredRateType)
     ? payload.preferredRateType
     : "USD";
@@ -460,6 +460,7 @@ export async function createB2BOrderForClientAction(payload: {
   items: Array<{ productId: string; qty: number }>;
   includesIva: boolean;
   paymentModality: B2BPaymentModality;
+  creditDays?: number;
   rateType?: B2BRateType;
   rateCurrency?: B2BRateCurrency;
   customRateBs?: number | null;
@@ -584,12 +585,19 @@ export async function createB2BOrderForClientAction(payload: {
     rateSnapshot,
     payload.customRateBs ?? client.custom_rate_bs
   );
-  const dueDate =
+  const creditDays =
     payload.paymentModality === "CREDITO"
-      ? addDaysToIsoDate(
-          getCaracasTodayIso(),
-          Math.max(1, Number(client.payment_terms_days || 7))
+      ? Math.min(
+          180,
+          Math.max(
+            1,
+            Math.round(Number(payload.creditDays || client.payment_terms_days || 14))
+          )
         )
+      : null;
+  const dueDate =
+    creditDays !== null
+      ? addDaysToIsoDate(getCaracasTodayIso(), creditDays)
       : null;
 
   const { data: createdOrder, error: orderErr } = await access.admin
@@ -612,6 +620,7 @@ export async function createB2BOrderForClientAction(payload: {
       exchange_rate_type: resolvedRate.rateType,
       exchange_rate_label: resolvedRate.shortLabel,
       delivery_address: client.address || null,
+      credit_days: creditDays,
       due_date: dueDate,
       notes: payload.notes?.trim() || null,
     })
@@ -1380,6 +1389,7 @@ export async function confirmB2BOrderQuoteAction(payload: {
   supplierId: string;
   orderId: string;
   includesIva: boolean;
+  creditDays?: number;
   rateType?: B2BRateType;
   rateCurrency?: B2BRateCurrency;
   customRateBs?: number | null;
@@ -1409,11 +1419,19 @@ export async function confirmB2BOrderQuoteAction(payload: {
     await Promise.all([
       access.admin
         .from("b2b_orders")
-        .select("id, order_number, client_id, delivery_status, iva_pct")
+        .select("id, order_number, client_id, delivery_status, payment_modality, iva_pct")
         .eq("id", payload.orderId)
         .eq("supplier_id", payload.supplierId)
         .maybeSingle<
-          Pick<B2BOrder, "id" | "order_number" | "client_id" | "delivery_status" | "iva_pct">
+          Pick<
+            B2BOrder,
+            | "id"
+            | "order_number"
+            | "client_id"
+            | "delivery_status"
+            | "payment_modality"
+            | "iva_pct"
+          >
         >(),
       access.admin
         .from("b2b_suppliers")
@@ -1577,6 +1595,14 @@ export async function confirmB2BOrderQuoteAction(payload: {
   const rateBs = resolved.rateBs;
   const nowIso = new Date().toISOString();
   const quoteNotes = payload.quoteNotes?.trim() || null;
+  const creditDays =
+    order.payment_modality === "CREDITO"
+      ? Math.min(180, Math.max(1, Math.round(Number(payload.creditDays || 14))))
+      : null;
+  const dueDate =
+    creditDays !== null
+      ? addDaysToIsoDate(getCaracasTodayIso(), creditDays)
+      : null;
 
   const { error: orderUpdErr } = await access.admin
     .from("b2b_orders")
@@ -1591,6 +1617,8 @@ export async function confirmB2BOrderQuoteAction(payload: {
       exchange_rate_bs: rateBs,
       exchange_rate_type: resolved.rateType,
       exchange_rate_label: resolved.shortLabel,
+      credit_days: creditDays,
+      due_date: dueDate,
       quote_notes: quoteNotes,
       quoted_at: nowIso,
       updated_at: nowIso,

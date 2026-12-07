@@ -76,6 +76,10 @@
   - Dividido `BusinessPanelClient.tsx` en módulos por pestaña (`panelShared.ts`, `BusinessOrdersTab.tsx`, `BusinessClientsTab.tsx`, `BusinessCatalogTab.tsx`, `BusinessSummaryTab.tsx`, `BusinessCreateOrderSheet.tsx`), manteniendo intactos los exports públicos y el comportamiento.
 - **Estandarización de marca en español (`Suscrito Negocios`):**
   - Reemplazada toda referencia visible a `"Business"` por `"Negocios"` en la interfaz de usuario (`WelcomeFlow.tsx`, `AppShell.tsx`, `ModeSwitcher.tsx`, `BusinessShell.tsx`, `src/app/business/panel/page.tsx`) y mensajes de WhatsApp (`panelShared.ts`, `BusinessCatalogView.tsx`, `BusinessQuoteDecisionActions.tsx`).
+- **Selector de días de crédito y carga inicial de comercios de Insumos Fasano (`feat/b2b-credit-days-and-fasano-clients`):**
+  - Migración `20261206_add_b2b_order_credit_days.sql` aplicada en Supabase (`b2b_orders.credit_days`, default `14` días en `b2b_clients.payment_terms_days`).
+  - Nuevo componente [`BusinessCreditDaysSelector.tsx`](../../src/components/business/BusinessCreditDaysSelector.tsx) integrado al crear pedidos y al cotizar presupuestos a crédito (`7`, `14`, `21`, `30` días o personalizado, con vista previa de fecha de vencimiento).
+  - Cargados en Supabase los 5 comercios activos de Insumos Fasano (`Kava Fish`, `Chill Sushi`, `Poke Pok`, `Koko Sushi`, `Grupo Gastronómico Koll`) con sus contactos, rubros, tasas configuradas, desglose de IVA (`Grupo Gastronómico Koll` Factura `#071`) y facturas históricas/abiertas (vencimiento `2026-12-20`).
 
 ---
 

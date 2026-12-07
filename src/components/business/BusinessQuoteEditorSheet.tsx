@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, MessageCircle, Minus, Plus, Trash2 } from "lucide-react";
 import { confirmB2BOrderQuoteAction } from "@/app/business/panel/actions";
+import { BusinessCreditDaysSelector } from "@/components/business/BusinessCreditDaysSelector";
 import { BusinessIvaSummaryCard } from "@/components/business/BusinessIvaSummaryCard";
 import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
 import type {
@@ -71,6 +72,7 @@ export function BusinessQuoteEditorSheet({
 }: BusinessQuoteEditorSheetProps) {
   const [lines, setLines] = useState<QuoteDraftLine[]>([]);
   const [includesIva, setIncludesIva] = useState(false);
+  const [creditDays, setCreditDays] = useState(14);
   const [rateType, setRateType] = useState<B2BRateType>("USD");
   const [customRateInput, setCustomRateInput] = useState("");
   const [quoteNotes, setQuoteNotes] = useState("");
@@ -116,6 +118,12 @@ export function BusinessQuoteEditorSheet({
 
     setLines(initialLines);
     setIncludesIva(Boolean(order.includes_iva));
+    setCreditDays(
+      Math.max(
+        1,
+        Number(order.credit_days || order.client?.payment_terms_days || 14)
+      )
+    );
     const initialRateType = normalizeB2BRateType(
       order.exchange_rate_type || order.client?.preferred_rate_type || "USD"
     );
@@ -206,6 +214,7 @@ export function BusinessQuoteEditorSheet({
       supplierId,
       orderId: order.id,
       includesIva,
+      creditDays: order.payment_modality === "CREDITO" ? creditDays : undefined,
       rateType,
       customRateBs:
         rateType === "CUSTOM" && Number.isFinite(parsedCustom) && parsedCustom > 0
@@ -490,6 +499,14 @@ export function BusinessQuoteEditorSheet({
             totalBs={liveTotals.totalBs}
             totalLabel="Total presupuesto"
           />
+
+          {order?.payment_modality === "CREDITO" && (
+            <BusinessCreditDaysSelector
+              creditDays={creditDays}
+              onChangeCreditDays={setCreditDays}
+              label="Plazo de crédito"
+            />
+          )}
 
           <input
             type="text"

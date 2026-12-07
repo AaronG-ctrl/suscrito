@@ -26,6 +26,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
   - Movidos los controles de tipo de comercio, tasa asignada (incluida tasa personalizada en Bs.), pin GPS, seguimiento WhatsApp y enlace prellenado al `BottomSheet` **"Configurar comercio"**.
 
 ### Added
+- **Selector de días de crédito y carga inicial de comercios Insumos Fasano (`feat/b2b-credit-days-and-fasano-clients`):**
+  - Migración SQL [`supabase/migrations/20261206_add_b2b_order_credit_days.sql`](./supabase/migrations/20261206_add_b2b_order_credit_days.sql) aplicada en Supabase: columna `credit_days` en `b2b_orders` y default de `14` días en `b2b_clients.payment_terms_days`.
+  - Nuevo componente [`src/components/business/BusinessCreditDaysSelector.tsx`](./src/components/business/BusinessCreditDaysSelector.tsx) integrado en `BusinessCreateOrderSheet.tsx` y `BusinessQuoteEditorSheet.tsx` para seleccionar días de crédito (`7`, `14`, `21`, `30` o personalizado) al confirmar/crear pedidos a crédito, recalculando la fecha de vencimiento al aprobar presupuesto en `respondToB2BQuoteAction`.
+  - Visibilidad mejorada en `BusinessOrdersTab.tsx` para facturas sin ítems detallados (notas, número de factura original, fecha de vencimiento y desglose de IVA).
+  - Cargados en Supabase los 5 comercios de Insumos Fasano (`Kava Fish`, `Chill Sushi`, `Poke Pok`, `Koko Sushi`, `Grupo Gastronómico Koll`) con sus facturas pendientes e históricas.
 - **Suscrito Business (Tasas por cliente y Opciones avanzadas de tasa):**
   - Migración SQL [`supabase/migrations/20261206_add_b2b_client_rates.sql`](./supabase/migrations/20261206_add_b2b_client_rates.sql) aplicada en Supabase: `preferred_rate_type` y `custom_rate_bs` en `b2b_clients`, más `exchange_rate_type` y `exchange_rate_label` en `b2b_orders` y `b2b_client_payments`.
   - Creados [`src/lib/b2bRates.ts`](./src/lib/b2bRates.ts), [`src/components/business/BusinessRateSelector.tsx`](./src/components/business/BusinessRateSelector.tsx) y [`src/components/business/BusinessAdvancedRatesSheet.tsx`](./src/components/business/BusinessAdvancedRatesSheet.tsx) con soporte para BCV $, BCV €, USDT (Binance vía API pública con override manual), combinaciones promedio automáticas de 2 tasas (`BCV $ + USDT`, `BCV € + USDT`, `BCV $ + BCV €`), tasa personalizada fija y toggle opcional para mostrar precios en `/business`.
