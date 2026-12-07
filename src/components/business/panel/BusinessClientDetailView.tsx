@@ -21,7 +21,6 @@ import { stripGpsFromAddress } from "@/lib/geo";
 import { formatUsd, roundMoney } from "@/lib/pricing";
 import {
   B2B_BUSINESS_TYPE_SHORT_LABELS,
-  B2B_DELIVERY_STATUS_META,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
   formatB2BOrderNumber,
@@ -38,7 +37,6 @@ import {
   buildClientWhatsappUrl,
   buildInviteWhatsappUrl,
   formatDateShort,
-  STANDARD_DELIVERY_STATUSES,
   type PanelOrderRow,
 } from "./panelShared";
 
@@ -98,7 +96,7 @@ export function BusinessClientDetailView({
     : null;
 
   const sortedOrders = useMemo(() => {
-    return [...clientOrders].sort((a, b) => b.order_number - a.order_number);
+    return [...clientOrders].sort((a, b) => a.order_number - b.order_number);
   }, [clientOrders]);
 
   const filteredOrders = useMemo(() => {
@@ -198,6 +196,29 @@ export function BusinessClientDetailView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+          {!hasAccount && inviteWaUrl ? (
+            <a
+              href={inviteWaUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-mint px-2.5 text-xs font-bold text-ink hover:bg-mint-hover"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Invitar
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenReminders}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+            >
+              <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+              <span>
+                {followup?.active ? `c/${followup.frequency_days}d` : "Seguimiento"}
+              </span>
+            </button>
+          )}
+
           {pendingUsd > 0 && (
             <Button
               variant="primary"
@@ -226,29 +247,6 @@ export function BusinessClientDetailView({
             <SlidersHorizontal className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
             Ajustes
           </button>
-
-          {!hasAccount && inviteWaUrl ? (
-            <a
-              href={inviteWaUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-emerald-500/40 px-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
-            >
-              <MessageCircle className="h-3.5 w-3.5" />
-              Invitar
-            </a>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenReminders}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-            >
-              <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-              <span>
-                {followup?.active ? `c/${followup.frequency_days}d` : "Seguimiento"}
-              </span>
-            </button>
-          )}
         </div>
       </Card>
 
@@ -288,11 +286,12 @@ export function BusinessClientDetailView({
       ) : (
         <div className="space-y-3">
           {filteredOrders.map((order) => {
-            const delMeta = B2B_DELIVERY_STATUS_META[order.delivery_status];
             const payMeta = B2B_PAYMENT_STATUS_META[order.payment_status];
             const isToQuote = order.delivery_status === "POR_COTIZAR";
             const isQuoted = order.delivery_status === "COTIZADO";
             const isQuoteStage = isToQuote || isQuoted;
+            const isCanceled = order.delivery_status === "CANCELADO";
+            const isDelivered = order.delivery_status === "ENTREGADO";
             const balanceUsd = Math.max(
               0,
               roundMoney(Number(order.total_usd) - Number(order.paid_usd))
@@ -388,9 +387,15 @@ export function BusinessClientDetailView({
                   </div>
 
                   <div className="flex flex-wrap gap-1.5">
-                    <Badge variant={delMeta.variant}>{delMeta.label}</Badge>
-                    {!isQuoteStage && (
-                      <Badge variant={payMeta.variant}>{payMeta.label}</Badge>
+                    {isCanceled ? (
+                      <Badge variant="danger">Cancelado</Badge>
+                    ) : isDelivered ? (
+                      <>
+                        <Badge variant="success">Entregado</Badge>
+                        <Badge variant={payMeta.variant}>{payMeta.label}</Badge>
+                      </>
+                    ) : (
+                      <Badge variant="warning">Pendiente</Badge>
                     )}
                   </div>
                 </div>
@@ -481,8 +486,12 @@ export function BusinessClientDetailView({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
-                  {isQuoteStage ? (
+                <div
+                  className={`flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800 ${
+                    isQuoteStage ? "justify-between" : "justify-end"
+                  }`}
+                >
+                  {isQuoteStage && (
                     <button
                       type="button"
                       disabled={updatingOrderId === order.id}
@@ -493,25 +502,6 @@ export function BusinessClientDetailView({
                     >
                       Cancelar
                     </button>
-                  ) : (
-                    <select
-                      aria-label={`Estado entrega factura ${order.order_number}`}
-                      value={order.delivery_status}
-                      disabled={updatingOrderId === order.id}
-                      onChange={(e) =>
-                        handleOrderStatusChange(
-                          order.id,
-                          e.target.value as B2BDeliveryStatus
-                        )
-                      }
-                      className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                    >
-                      {STANDARD_DELIVERY_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          Entrega: {B2B_DELIVERY_STATUS_META[st].label}
-                        </option>
-                      ))}
-                    </select>
                   )}
 
                   <div className="flex flex-wrap items-center gap-1.5">

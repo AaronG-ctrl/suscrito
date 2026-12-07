@@ -573,16 +573,6 @@ export function BusinessClientsTab({
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => openClientConfig(client)}
-                      title="Configurar comercio"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-                      <span>Ajustes</span>
-                    </button>
-
                     <Button
                       variant="outline"
                       size="sm"
@@ -592,6 +582,16 @@ export function BusinessClientsTab({
                       <Plus className="h-3.5 w-3.5" />
                       Pedido
                     </Button>
+
+                    <button
+                      type="button"
+                      onClick={() => openClientConfig(client)}
+                      title="Configurar comercio"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                      <span>Ajustes</span>
+                    </button>
                   </div>
                 </Card>
               );
