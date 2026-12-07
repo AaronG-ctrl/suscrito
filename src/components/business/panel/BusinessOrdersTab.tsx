@@ -44,6 +44,7 @@ import {
   isB2BOrderBillable,
   type B2BClient,
   type B2BClientFollowup,
+  type B2BClientPayment,
   type B2BDeliveryStatus,
   type B2BSupplier,
 } from "@/types/business";
@@ -52,6 +53,7 @@ import {
   BusinessFollowupFormSheet,
   type BusinessFollowupFormTarget,
 } from "./BusinessFollowupFormSheet";
+import { BusinessPendingPaymentsSection } from "./BusinessPendingPaymentsSection";
 import {
   buildClientWhatsappUrl,
   formatDateShort,
@@ -107,6 +109,8 @@ interface BusinessOrdersTabProps {
   products: PanelProductRow[];
   followups: B2BClientFollowup[];
   onFollowupsChange: (next: B2BClientFollowup[]) => void;
+  pendingPayments: B2BClientPayment[];
+  canApprovePayments: boolean;
   rateSnapshot: B2BRateSnapshot;
   appOrigin: string;
   gpsStartingId: string | null;
@@ -155,6 +159,8 @@ export function BusinessOrdersTab({
   products,
   followups,
   onFollowupsChange,
+  pendingPayments,
+  canApprovePayments,
   rateSnapshot,
   appOrigin,
   gpsStartingId,
@@ -179,6 +185,12 @@ export function BusinessOrdersTab({
     for (const c of clients) map.set(c.id, c);
     return map;
   }, [clients]);
+
+  const ordersById = useMemo(() => {
+    const map = new Map<string, PanelOrderRow>();
+    for (const o of orders) map.set(o.id, o);
+    return map;
+  }, [orders]);
 
   const ordersByClientId = useMemo(() => {
     const map = new Map<string, PanelOrderRow[]>();
@@ -685,7 +697,17 @@ export function BusinessOrdersTab({
           </div>
         </div>
 
-        {!hasAnyVisible ? (
+        {activityFilter === "TODO" && pendingPayments.length > 0 && (
+          <BusinessPendingPaymentsSection
+            supplierId={supplier.id}
+            pendingPayments={pendingPayments}
+            clientsById={clientsById}
+            ordersById={ordersById}
+            canApprove={canApprovePayments}
+          />
+        )}
+
+        {!hasAnyVisible && !(activityFilter === "TODO" && pendingPayments.length > 0) ? (
           <Card padding="md" className="space-y-2.5 text-center text-sm text-secondary">
             <p>
               No hay acciones pendientes en esta vista. Para crear pedidos o ver facturas históricas, entra en Comercios.

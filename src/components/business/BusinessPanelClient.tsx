@@ -31,6 +31,7 @@ import {
   isB2BOrderBillable,
   type B2BClient,
   type B2BClientFollowup,
+  type B2BClientPayment,
   type B2BExpense,
   type B2BSupplier,
   type B2BWholesaler,
@@ -59,6 +60,7 @@ interface BusinessPanelClientProps {
   clients: B2BClient[];
   products: PanelProductRow[];
   followups: B2BClientFollowup[];
+  pendingPayments: B2BClientPayment[];
   wholesalers: B2BWholesaler[];
   purchases: B2BWholesalerPurchase[];
   wholesalerPayments: B2BWholesalerPayment[];
@@ -77,6 +79,7 @@ export function BusinessPanelClient({
   clients,
   products,
   followups,
+  pendingPayments,
   wholesalers,
   purchases,
   wholesalerPayments,
@@ -329,6 +332,8 @@ export function BusinessPanelClient({
           products={products}
           followups={followupList}
           onFollowupsChange={setFollowupList}
+          pendingPayments={pendingPayments}
+          canApprovePayments={canManageTeam}
           rateSnapshot={rateSnapshot}
           appOrigin={appOrigin}
           gpsStartingId={gpsStartingId}

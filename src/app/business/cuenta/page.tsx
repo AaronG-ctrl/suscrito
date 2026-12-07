@@ -3,13 +3,20 @@ import { redirect } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
+  Clock,
   CreditCard,
   FileText,
   Lock,
   Package,
   ReceiptText,
   RotateCcw,
+  XCircle,
 } from "lucide-react";
+import {
+  BusinessClientPayTrigger,
+  type ClientOpenOrderOption,
+  type SupplierPagoMovilInfo,
+} from "@/components/business/BusinessClientPaySheet";
 import { BusinessClientProfileButton } from "@/components/business/BusinessClientProfileButton";
 import { BusinessLiveSync } from "@/components/business/BusinessLiveSync";
 import { BusinessQuoteDecisionActions } from "@/components/business/BusinessQuoteDecisionActions";
@@ -170,6 +177,33 @@ export default async function BusinessAccountPage() {
     totalPendingUsd > 0 && resolvedClientRate && resolvedClientRate.rateBs > 0
       ? usdToBs(totalPendingUsd, resolvedClientRate.rateBs)
       : null;
+
+  const openOrdersForPay: ClientOpenOrderOption[] = activeOrders
+    .map((o) => ({
+      id: o.id,
+      order_number: o.order_number,
+      total_usd: Number(o.total_usd || 0),
+      paid_usd: Number(o.paid_usd || 0),
+      balance_usd: calculateB2BOrderBalanceUsd(o.total_usd, o.paid_usd),
+      created_at: o.created_at,
+    }))
+    .filter((o) => o.balance_usd > 0.009)
+    .sort((a, b) => a.order_number - b.order_number);
+
+  const supplierPagoMovil: SupplierPagoMovilInfo = {
+    bank: supplier?.pago_movil_bank?.trim() || "Banco Provincial",
+    phone: supplier?.pago_movil_phone?.trim() || "04123036279",
+    document: supplier?.pago_movil_document?.trim() || "14518040",
+    qrUrl: supplier?.pago_movil_qr_url ?? null,
+  };
+
+  const pendingReviewPayments = payments.filter(
+    (p) => p.status === "EN_REVISION"
+  );
+  const orderNumberById = new Map<string, number>();
+  for (const o of orders) {
+    orderNumberById.set(o.id, o.order_number);
+  }
 
   function renderOrderCard(order: B2BOrder) {
     if (!client) return null;
@@ -375,7 +409,22 @@ export default async function BusinessAccountPage() {
                 </strong>
               </span>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {balanceUsd > 0.009 && resolvedClientRate && (
+                <BusinessClientPayTrigger
+                  label="Abonar"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 px-2.5 text-[11px]"
+                  openOrders={openOrdersForPay}
+                  initialOrderId={order.id}
+                  rateBs={resolvedClientRate.rateBs}
+                  rateLabel={resolvedClientRate.shortLabel}
+                  rateType={resolvedClientRate.rateType}
+                  customRateBs={client.custom_rate_bs}
+                  pagoMovil={supplierPagoMovil}
+                />
+              )}
               {items.length > 0 && (
                 <Link
                   href={`/business?repeat=${order.id}`}
@@ -480,29 +529,45 @@ export default async function BusinessAccountPage() {
       ) : (
         <>
           <Card padding="md" className="space-y-3">
-            <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-secondary">
-                Saldo pendiente
-              </p>
-              <p
-                className={`price text-2xl font-extrabold tracking-tight ${
-                  totalPendingUsd > 0
-                    ? "text-ocean dark:text-slate-50"
-                    : "text-emerald-600 dark:text-emerald-400"
-                }`}
-              >
-                {formatUsd(totalPendingUsd)}
-              </p>
-              {totalPendingBs !== null && resolvedClientRate ? (
-                <p className="price text-xs text-secondary">
-                  ≈ {formatBs(totalPendingBs)} · {resolvedClientRate.shortLabel} (
-                  {resolvedClientRate.rateBs.toFixed(2)} Bs/$)
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-secondary">
+                  Saldo pendiente
                 </p>
-              ) : totalPendingUsd === 0 ? (
-                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                  Tu cuenta está al día
+                <p
+                  className={`price text-2xl font-extrabold tracking-tight ${
+                    totalPendingUsd > 0
+                      ? "text-ocean dark:text-slate-50"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  }`}
+                >
+                  {formatUsd(totalPendingUsd)}
                 </p>
-              ) : null}
+                {totalPendingBs !== null && resolvedClientRate ? (
+                  <p className="price text-xs text-secondary">
+                    ≈ {formatBs(totalPendingBs)} · {resolvedClientRate.shortLabel} (
+                    {resolvedClientRate.rateBs.toFixed(2)} Bs/$)
+                  </p>
+                ) : totalPendingUsd === 0 ? (
+                  <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                    Tu cuenta está al día
+                  </p>
+                ) : null}
+              </div>
+
+              {openOrdersForPay.length > 0 && resolvedClientRate && (
+                <BusinessClientPayTrigger
+                  label="Reportar Pago Móvil"
+                  variant="primary"
+                  size="sm"
+                  openOrders={openOrdersForPay}
+                  rateBs={resolvedClientRate.rateBs}
+                  rateLabel={resolvedClientRate.shortLabel}
+                  rateType={resolvedClientRate.rateType}
+                  customRateBs={client.custom_rate_bs}
+                  pagoMovil={supplierPagoMovil}
+                />
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3 border-t border-slate-200/70 pt-3 dark:border-slate-800">
@@ -520,6 +585,61 @@ export default async function BusinessAccountPage() {
               </div>
             </div>
           </Card>
+
+          {pendingReviewPayments.length > 0 && (
+            <section className="space-y-2.5">
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-amber-700 dark:text-amber-300">
+                <Clock className="h-4 w-4" />
+                Pagos por aplicar ({pendingReviewPayments.length})
+              </h2>
+              <Card
+                padding="none"
+                className="divide-y divide-amber-200/70 border-amber-300/80 bg-amber-50/40 dark:divide-amber-900/50 dark:border-amber-800/60 dark:bg-amber-950/20"
+              >
+                {pendingReviewPayments.map((payment) => {
+                  const targetOrderNum = payment.order_id
+                    ? orderNumberById.get(payment.order_id)
+                    : null;
+                  return (
+                    <div
+                      key={payment.id}
+                      className="flex items-start justify-between gap-3 px-4 py-3 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="font-bold text-ocean dark:text-slate-100">
+                          {targetOrderNum
+                            ? `Abono a Factura ${formatB2BOrderNumber(targetOrderNum)}`
+                            : "Abono general (se aplicará por antigüedad)"}
+                        </p>
+                        <p className="text-secondary">
+                          {B2B_PAYMENT_METHOD_LABELS[payment.payment_method]}
+                          {payment.reference ? ` · Ref. ${payment.reference}` : ""}
+                          {" · "}
+                          {formatShortDate(payment.paid_at)}
+                        </p>
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                          Esperando verificación de {supplier?.name ?? "Insumos Fasano"}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="price font-extrabold text-ocean dark:text-slate-100">
+                          {formatUsd(payment.amount_usd)}
+                        </p>
+                        {payment.amount_bs && (
+                          <p className="price text-[11px] text-secondary">
+                            {formatBs(payment.amount_bs)}
+                          </p>
+                        )}
+                        <Badge variant="warning" className="mt-1">
+                          Por aplicar
+                        </Badge>
+                      </div>
+                    </div>
+                  );
+                })}
+              </Card>
+            </section>
+          )}
 
           {pendingQuoteOrders.length > 0 && (
             <section className="space-y-3">
@@ -584,21 +704,38 @@ export default async function BusinessAccountPage() {
                         {formatShortDate(payment.paid_at)}
                         {payment.notes ? ` · ${payment.notes}` : ""}
                       </p>
+                      {payment.status === "RECHAZADO" && payment.rejection_reason && (
+                        <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                          Motivo: {payment.rejection_reason}
+                        </p>
+                      )}
                     </div>
                     <div className="text-right">
-                      <p className="price font-bold text-emerald-600">
+                      <p
+                        className={`price font-bold ${
+                          payment.status === "RECHAZADO"
+                            ? "text-rose-600 line-through"
+                            : payment.status === "EN_REVISION"
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-emerald-600"
+                        }`}
+                      >
                         {formatUsd(payment.amount_usd)}
                       </p>
                       <span className="inline-flex items-center gap-1 text-[11px] text-secondary">
                         {payment.status === "VERIFICADO" ? (
                           <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                        ) : payment.status === "EN_REVISION" ? (
+                          <Clock className="h-3 w-3 text-amber-600" />
+                        ) : payment.status === "RECHAZADO" ? (
+                          <XCircle className="h-3 w-3 text-rose-600" />
                         ) : (
                           <FileText className="h-3 w-3" />
                         )}
                         {payment.status === "VERIFICADO"
                           ? "Aplicado"
                           : payment.status === "EN_REVISION"
-                          ? "En revisión"
+                          ? "Por aplicar · En revisión"
                           : "Rechazado"}
                       </span>
                     </div>

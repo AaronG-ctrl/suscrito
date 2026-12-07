@@ -8,11 +8,12 @@ import {
 } from "@/lib/b2bRates";
 import { getB2BRateSnapshot } from "@/lib/bcv";
 import { getVerifiedB2BMagicClient } from "@/lib/b2bMagicSession";
-import { getDefaultB2BSupplier } from "@/lib/business";
-import { addDaysToIsoDate, roundMoney } from "@/lib/pricing";
+import { getDefaultB2BSupplier, getUserB2BContext } from "@/lib/business";
+import { addDaysToIsoDate, roundMoney, usdToBs } from "@/lib/pricing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
+  isB2BOrderBillable,
   normalizeB2BBusinessType,
   type B2BBusinessType,
   type B2BClient,
@@ -22,6 +23,7 @@ import {
   type B2BProductCost,
   type B2BSupplier,
 } from "@/types/business";
+import type { PaymentProofPrecheckResult } from "@/types/domain";
 
 export interface CreateB2BOrderPayload {
   supplierId: string;
@@ -964,5 +966,173 @@ export async function upgradeMagicClientToAccountAction(payload: {
   } catch (err) {
     console.error("[B2B upgradeMagicClientToAccountAction]", err);
     return { ok: false, error: "No se pudo crear la cuenta." };
+  }
+}
+
+export interface SubmitB2BClientPaymentPayload {
+  orderId?: string | null;
+  amountUsd: number;
+  proofPath: string;
+  reference?: string;
+  notes?: string;
+  precheck?: PaymentProofPrecheckResult | null;
+}
+
+/**
+ * Allows a B2B client (authenticated or magic-link session) to submit a Pago Móvil
+ * proof as EN_REVISION, either for a specific invoice or as a general FIFO payment.
+ */
+export async function submitB2BClientPaymentAction(
+  payload: SubmitB2BClientPaymentPayload
+): Promise<{ ok: boolean; paymentId?: string; error?: string }> {
+  try {
+    const supplier = await getDefaultB2BSupplier();
+    if (!supplier) {
+      return { ok: false, error: "Proveedor no disponible." };
+    }
+
+    const context = await getUserB2BContext(supplier.id);
+    const client = context.clientProfile;
+    if (!client) {
+      return {
+        ok: false,
+        error: "No se pudo identificar tu comercio. Usa tu enlace o inicia sesión.",
+      };
+    }
+
+    const amountUsd = roundMoney(Number(payload.amountUsd));
+    if (!Number.isFinite(amountUsd) || amountUsd <= 0) {
+      return { ok: false, error: "Ingresa un monto en USD mayor a 0." };
+    }
+
+    const proofPath = payload.proofPath?.trim();
+    if (
+      !proofPath ||
+      !proofPath.startsWith(`b2b/${supplier.id}/${client.id}/`)
+    ) {
+      return { ok: false, error: "Debes adjuntar un comprobante de pago válido." };
+    }
+
+    const admin = createAdminClient();
+    const cleanOrderId = payload.orderId?.trim() || null;
+
+    let targetOrderNumber: number | null = null;
+    if (cleanOrderId) {
+      const { data: orderRow } = await admin
+        .from("b2b_orders")
+        .select("id, order_number, total_usd, paid_usd, delivery_status, payment_status")
+        .eq("id", cleanOrderId)
+        .eq("supplier_id", supplier.id)
+        .eq("client_id", client.id)
+        .maybeSingle<
+          Pick<
+            B2BOrder,
+            "id" | "order_number" | "total_usd" | "paid_usd" | "delivery_status" | "payment_status"
+          >
+        >();
+
+      if (!orderRow || !isB2BOrderBillable(orderRow)) {
+        return { ok: false, error: "Factura no encontrada o no disponible para abono." };
+      }
+
+      const balanceUsd = Math.max(
+        0,
+        roundMoney(Number(orderRow.total_usd || 0) - Number(orderRow.paid_usd || 0))
+      );
+      if (balanceUsd <= 0.009) {
+        return { ok: false, error: "Esta factura ya está pagada." };
+      }
+      if (amountUsd > balanceUsd + 0.01) {
+        return {
+          ok: false,
+          error: `El abono no puede superar el saldo pendiente de la factura ($${balanceUsd.toFixed(2)}).`,
+        };
+      }
+      targetOrderNumber = orderRow.order_number;
+    } else {
+      const { data: openRows } = await admin
+        .from("b2b_orders")
+        .select("total_usd, paid_usd, delivery_status, payment_status")
+        .eq("supplier_id", supplier.id)
+        .eq("client_id", client.id);
+
+      const totalPendingUsd = roundMoney(
+        (openRows ?? [])
+          .filter((o) =>
+            isB2BOrderBillable(
+              o as Pick<B2BOrder, "delivery_status" | "payment_status">
+            )
+          )
+          .reduce(
+            (acc, o) =>
+              acc +
+              Math.max(
+                0,
+                roundMoney(Number(o.total_usd || 0) - Number(o.paid_usd || 0))
+              ),
+            0
+          )
+      );
+
+      if (totalPendingUsd <= 0.009) {
+        return { ok: false, error: "Tu cuenta no tiene saldo pendiente." };
+      }
+      if (amountUsd > totalPendingUsd + 0.01) {
+        return {
+          ok: false,
+          error: `El abono no puede superar tu saldo pendiente total ($${totalPendingUsd.toFixed(2)}).`,
+        };
+      }
+    }
+
+    const snapshot = await getB2BRateSnapshot();
+    const chosenType: B2BRateType = isValidB2BRateType(client.preferred_rate_type)
+      ? client.preferred_rate_type
+      : "USD";
+    const resolved = resolveB2BRateValue(chosenType, snapshot, client.custom_rate_bs);
+
+    const detectedRef = payload.precheck?.reference_number?.trim() || "";
+    const cleanRef = payload.reference?.trim() || detectedRef || null;
+    const defaultNote = cleanOrderId && targetOrderNumber
+      ? `Pago móvil reportado para Factura #${String(targetOrderNumber).padStart(3, "0")}`
+      : "Abono general reportado (por aplicar por antigüedad)";
+    const cleanNotes = payload.notes?.trim() || defaultNote;
+
+    const { data: inserted, error: insertErr } = await admin
+      .from("b2b_client_payments")
+      .insert({
+        supplier_id: supplier.id,
+        client_id: client.id,
+        order_id: cleanOrderId,
+        amount_usd: amountUsd,
+        amount_bs: usdToBs(amountUsd, resolved.rateBs),
+        exchange_rate_bs: resolved.rateBs,
+        exchange_rate_type: resolved.rateType,
+        exchange_rate_label: resolved.shortLabel,
+        payment_method: "PAGO_MOVIL",
+        reference: cleanRef,
+        proof_url: proofPath,
+        status: "EN_REVISION",
+        paid_at: new Date().toISOString(),
+        recorded_by_user_id: context.current?.userId ?? null,
+        notes: cleanNotes,
+        ai_precheck: payload.precheck ?? null,
+      })
+      .select("id")
+      .single<{ id: string }>();
+
+    if (insertErr || !inserted) {
+      return {
+        ok: false,
+        error: insertErr?.message || "No se pudo registrar el comprobante.",
+      };
+    }
+
+    revalidatePath("/business/cuenta");
+    revalidatePath("/business/panel");
+    return { ok: true, paymentId: inserted.id };
+  } catch (err) {
+    console.error("[B2B submitB2BClientPaymentAction]", err);
+    return { ok: false, error: "Error inesperado al registrar tu pago." };
   }
 }

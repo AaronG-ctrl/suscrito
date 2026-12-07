@@ -18,6 +18,7 @@ import {
   type B2BBusinessType,
   type B2BClient,
   type B2BClientFollowup,
+  type B2BClientPayment,
   type B2BDeliveryStatus,
   type B2BExpenseCategory,
   type B2BFollowupSource,
@@ -466,6 +467,298 @@ export async function recordB2BClientPaymentAction(payload: {
     if (updErr) {
       return { ok: false, error: updErr.message };
     }
+  }
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+async function requireOwnerOrAdminAccess(supplierId: string) {
+  const context = await getUserB2BContext(supplierId);
+  if (!context.current) {
+    return { ok: false as const, error: "Debes iniciar sesión." };
+  }
+  const isOwnerOrAdmin =
+    context.isAdmin || context.memberRecord?.member_role === "owner";
+  if (!isOwnerOrAdmin) {
+    return {
+      ok: false as const,
+      error: "Solo una propietaria de Insumos Fasano o administrador puede aprobar pagos.",
+    };
+  }
+  return {
+    ok: true as const,
+    userId: context.current.userId,
+    admin: createAdminClient(),
+  };
+}
+
+export async function approveB2BClientPaymentAction(payload: {
+  supplierId: string;
+  paymentId: string;
+  adjustedAmountUsd?: number;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireOwnerOrAdminAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const { data: payment, error: fetchErr } = await access.admin
+    .from("b2b_client_payments")
+    .select("*")
+    .eq("id", payload.paymentId)
+    .eq("supplier_id", payload.supplierId)
+    .maybeSingle<B2BClientPayment>();
+
+  if (fetchErr || !payment) {
+    return { ok: false, error: "Comprobante de pago no encontrado." };
+  }
+  if (payment.status !== "EN_REVISION") {
+    return { ok: false, error: "Este pago ya fue procesado anteriormente." };
+  }
+
+  const requestedAmount = roundMoney(
+    Number(payload.adjustedAmountUsd ?? payment.amount_usd)
+  );
+  if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) {
+    return { ok: false, error: "El monto a aplicar debe ser mayor a 0." };
+  }
+
+  const rateBs = Number(payment.exchange_rate_bs || 0);
+  const nowIso = new Date().toISOString();
+
+  if (payment.order_id) {
+    const { data: orderRow } = await access.admin
+      .from("b2b_orders")
+      .select("id, order_number, total_usd, paid_usd, delivery_status, payment_status")
+      .eq("id", payment.order_id)
+      .eq("supplier_id", payload.supplierId)
+      .eq("client_id", payment.client_id)
+      .maybeSingle<{
+        id: string;
+        order_number: number;
+        total_usd: number;
+        paid_usd: number;
+        delivery_status: B2BDeliveryStatus;
+        payment_status: B2BPaymentStatus;
+      }>();
+
+    if (!orderRow) {
+      return { ok: false, error: "La factura asociada ya no está disponible." };
+    }
+
+    const currentBalance = Math.max(
+      0,
+      roundMoney(Number(orderRow.total_usd || 0) - Number(orderRow.paid_usd || 0))
+    );
+    if (currentBalance <= 0.009) {
+      return { ok: false, error: "Esta factura ya está pagada en su totalidad." };
+    }
+
+    const appliedUsd = Math.min(requestedAmount, currentBalance);
+    const { data: claimed, error: claimErr } = await access.admin
+      .from("b2b_client_payments")
+      .update({
+        status: "VERIFICADO",
+        amount_usd: appliedUsd,
+        amount_bs: rateBs > 0 ? usdToBs(appliedUsd, rateBs) : payment.amount_bs,
+        reviewed_by_user_id: access.userId,
+        reviewed_at: nowIso,
+      })
+      .eq("id", payment.id)
+      .eq("status", "EN_REVISION")
+      .select("id");
+
+    if (claimErr) return { ok: false, error: claimErr.message };
+    if (!claimed || claimed.length === 0) {
+      return { ok: false, error: "Este pago ya fue procesado por otra propietaria." };
+    }
+
+    const nextPaidUsd = roundMoney(Number(orderRow.paid_usd || 0) + appliedUsd);
+    const totalUsd = roundMoney(Number(orderRow.total_usd || 0));
+    const nextStatus: B2BPaymentStatus =
+      nextPaidUsd >= totalUsd - 0.01 && totalUsd > 0 ? "PAGADO" : "ABONADO";
+
+    const { error: updErr } = await access.admin
+      .from("b2b_orders")
+      .update({
+        paid_usd: nextPaidUsd,
+        payment_status: nextStatus,
+        updated_at: nowIso,
+      })
+      .eq("id", orderRow.id)
+      .eq("supplier_id", payload.supplierId);
+
+    if (updErr) return { ok: false, error: updErr.message };
+
+    revalidateAllBusinessRoutes();
+    return { ok: true };
+  }
+
+  // General FIFO allocation (oldest unpaid invoice first)
+  const { data: candidateOrders, error: openErr } = await access.admin
+    .from("b2b_orders")
+    .select("id, order_number, total_usd, paid_usd, delivery_status, payment_status")
+    .eq("supplier_id", payload.supplierId)
+    .eq("client_id", payment.client_id)
+    .not("delivery_status", "in", "(POR_COTIZAR,COTIZADO,CANCELADO)")
+    .neq("payment_status", "ANULADO")
+    .order("order_number", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (openErr) return { ok: false, error: openErr.message };
+
+  const openOrders = (candidateOrders ?? [])
+    .map((o) => ({
+      id: o.id as string,
+      orderNumber: Number(o.order_number),
+      totalUsd: roundMoney(Number(o.total_usd || 0)),
+      paidUsd: roundMoney(Number(o.paid_usd || 0)),
+      balanceUsd: Math.max(
+        0,
+        roundMoney(Number(o.total_usd || 0) - Number(o.paid_usd || 0))
+      ),
+    }))
+    .filter((o) => o.balanceUsd > 0.009);
+
+  const totalPendingUsd = roundMoney(
+    openOrders.reduce((acc, o) => acc + o.balanceUsd, 0)
+  );
+  if (totalPendingUsd <= 0.009) {
+    return { ok: false, error: "Este comercio no tiene facturas pendientes por cobrar." };
+  }
+
+  let remainingUsd = Math.min(requestedAmount, totalPendingUsd);
+  const allocations: Array<{
+    orderId: string;
+    orderNumber: number;
+    applyUsd: number;
+    nextPaidUsd: number;
+    nextStatus: B2BPaymentStatus;
+  }> = [];
+
+  for (const ord of openOrders) {
+    if (remainingUsd <= 0.009) break;
+    const applyUsd = roundMoney(Math.min(remainingUsd, ord.balanceUsd));
+    if (applyUsd <= 0) continue;
+    const nextPaidUsd = roundMoney(ord.paidUsd + applyUsd);
+    const nextStatus: B2BPaymentStatus =
+      nextPaidUsd >= ord.totalUsd - 0.01 ? "PAGADO" : "ABONADO";
+    allocations.push({
+      orderId: ord.id,
+      orderNumber: ord.orderNumber,
+      applyUsd,
+      nextPaidUsd,
+      nextStatus,
+    });
+    remainingUsd = roundMoney(remainingUsd - applyUsd);
+  }
+
+  if (allocations.length === 0) {
+    return { ok: false, error: "No hay saldo pendiente para aplicar este abono." };
+  }
+
+  const firstAlloc = allocations[0];
+  const appliedTotalUsd = roundMoney(
+    allocations.reduce((acc, a) => acc + a.applyUsd, 0)
+  );
+  const allocNote =
+    allocations.length > 1
+      ? `Abono $${appliedTotalUsd.toFixed(2)} aplicado por antigüedad`
+      : "Aplicado por antigüedad";
+
+  const { data: claimed, error: claimErr } = await access.admin
+    .from("b2b_client_payments")
+    .update({
+      order_id: firstAlloc.orderId,
+      amount_usd: firstAlloc.applyUsd,
+      amount_bs:
+        rateBs > 0 ? usdToBs(firstAlloc.applyUsd, rateBs) : payment.amount_bs,
+      status: "VERIFICADO",
+      reviewed_by_user_id: access.userId,
+      reviewed_at: nowIso,
+      notes: payment.notes || allocNote,
+    })
+    .eq("id", payment.id)
+    .eq("status", "EN_REVISION")
+    .select("id");
+
+  if (claimErr) return { ok: false, error: claimErr.message };
+  if (!claimed || claimed.length === 0) {
+    return { ok: false, error: "Este pago ya fue procesado por otra propietaria." };
+  }
+
+  if (allocations.length > 1) {
+    const extraRows = allocations.slice(1).map((a) => ({
+      supplier_id: payload.supplierId,
+      client_id: payment.client_id,
+      order_id: a.orderId,
+      amount_usd: a.applyUsd,
+      amount_bs: rateBs > 0 ? usdToBs(a.applyUsd, rateBs) : null,
+      exchange_rate_bs: payment.exchange_rate_bs,
+      exchange_rate_type: payment.exchange_rate_type ?? "USD",
+      exchange_rate_label: payment.exchange_rate_label ?? null,
+      payment_method: payment.payment_method,
+      reference: payment.reference,
+      proof_url: payment.proof_url,
+      status: "VERIFICADO" as const,
+      paid_at: payment.paid_at,
+      recorded_by_user_id: payment.recorded_by_user_id,
+      ai_precheck: payment.ai_precheck ?? null,
+      reviewed_by_user_id: access.userId,
+      reviewed_at: nowIso,
+      notes: allocNote,
+    }));
+
+    const { error: extraErr } = await access.admin
+      .from("b2b_client_payments")
+      .insert(extraRows);
+    if (extraErr) return { ok: false, error: extraErr.message };
+  }
+
+  for (const a of allocations) {
+    const { error: updErr } = await access.admin
+      .from("b2b_orders")
+      .update({
+        paid_usd: a.nextPaidUsd,
+        payment_status: a.nextStatus,
+        updated_at: nowIso,
+      })
+      .eq("id", a.orderId)
+      .eq("supplier_id", payload.supplierId);
+
+    if (updErr) return { ok: false, error: updErr.message };
+  }
+
+  revalidateAllBusinessRoutes();
+  return { ok: true };
+}
+
+export async function rejectB2BClientPaymentAction(payload: {
+  supplierId: string;
+  paymentId: string;
+  reason?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const access = await requireOwnerOrAdminAccess(payload.supplierId);
+  if (!access.ok) return { ok: false, error: access.error };
+
+  const cleanReason =
+    payload.reason?.trim() || "Comprobante no verificado por el proveedor.";
+
+  const { data: updated, error } = await access.admin
+    .from("b2b_client_payments")
+    .update({
+      status: "RECHAZADO",
+      rejection_reason: cleanReason,
+      reviewed_by_user_id: access.userId,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq("id", payload.paymentId)
+    .eq("supplier_id", payload.supplierId)
+    .eq("status", "EN_REVISION")
+    .select("id");
+
+  if (error) return { ok: false, error: error.message };
+  if (!updated || updated.length === 0) {
+    return { ok: false, error: "Este pago ya fue procesado." };
   }
 
   revalidateAllBusinessRoutes();
