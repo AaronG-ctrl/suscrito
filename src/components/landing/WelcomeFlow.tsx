@@ -99,7 +99,7 @@ export function WelcomeFlow({
             </h1>
             {isBusinessMode && (
               <span className="rounded-xl border border-mint/30 bg-mint/15 px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-mint shadow-[0_0_24px_-6px_rgba(0,212,178,0.5)] sm:text-sm">
-                Business
+                Negocios
               </span>
             )}
           </div>
@@ -157,7 +157,7 @@ export function WelcomeFlow({
                 className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-mint transition-colors hover:bg-white/[0.12]"
               >
                 <Building2 className="h-3.5 w-3.5" />
-                ¿Eres comercio o proveedor? Ir a Suscrito Business →
+                ¿Eres comercio o proveedor? Ir a Suscrito Negocios →
               </Link>
             </>
           )}

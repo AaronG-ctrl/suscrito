@@ -7,6 +7,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Changed
+- **Estandarización de marca en español (`Suscrito Negocios`):**
+  - Reemplazada toda referencia visible a `"Business"` por `"Negocios"` en toda la interfaz de la app (`WelcomeFlow.tsx`, `AppShell.tsx`, `ModeSwitcher.tsx`, `BusinessShell.tsx`, `src/app/business/panel/page.tsx`) y en los mensajes de WhatsApp (`panelShared.ts`, `BusinessCatalogView.tsx`, `BusinessQuoteDecisionActions.tsx`) para evitar anglicismos de cara al usuario.
 - **Fase 4 modularización interna del Panel Proveedor (`src/components/business/BusinessPanelClient.tsx`, `src/components/business/panel/*`):**
   - Extraídos los módulos `panelShared.ts`, `BusinessOrdersTab.tsx`, `BusinessClientsTab.tsx`, `BusinessCatalogTab.tsx`, `BusinessSummaryTab.tsx` y `BusinessCreateOrderSheet.tsx` desde `BusinessPanelClient.tsx` para reducir el archivo orquestador de ~2,890 líneas a ~310 líneas, manteniendo intactos los exports públicos (`PanelKpis`, `PanelOrderRow`, `PanelProductRow`) y sin cambios visuales ni funcionales.
 - **Fase 3 claridad financiera en `/business/cuenta` y dark mode en `/business/registro`:**

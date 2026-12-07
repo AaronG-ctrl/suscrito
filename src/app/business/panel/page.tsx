@@ -59,7 +59,7 @@ export default async function BusinessPanelPage() {
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-mint px-4 text-xs font-bold text-ink hover:bg-mint-hover"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Volver al catálogo Business
+            Volver al catálogo Negocios
           </Link>
         </div>
       </Card>

@@ -531,7 +531,7 @@ export function BusinessCatalogView({
       ? `Factura fiscal (+${ivaPct.toFixed(0)}% IVA)`
       : "Nota de entrega (sin IVA)";
     return [
-      `Hola ${supplierName}, acabo de enviar la Solicitud de Presupuesto #${order.orderNumber} en Suscrito Business.`,
+      `Hola ${supplierName}, acabo de enviar la Solicitud de Presupuesto #${order.orderNumber} en Suscrito Negocios.`,
       `Comercio: ${businessName || "Mi negocio"}`,
       ...order.summaryLines,
       `Documento: ${fiscalLabel}`,

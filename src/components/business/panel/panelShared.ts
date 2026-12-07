@@ -140,7 +140,7 @@ export function buildInviteWhatsappUrl(
 ): string | null {
   const msg = [
     `Hola ${client.business_name}, te saluda ${supplierName}.`,
-    `Ya puedes hacer tus pedidos y ver tu estado de cuenta directo en Suscrito Business.`,
+    `Ya puedes hacer tus pedidos y ver tu estado de cuenta directo en Suscrito Negocios.`,
     `Crea tu acceso en segundos aquí (tus datos ya están listos): ${registerUrl}`,
   ].join("\n");
   return buildClientWhatsappUrl(client.phone, msg);
@@ -150,6 +150,6 @@ export function buildGeneralRegisterWhatsappUrl(
   registerUrl: string,
   supplierName: string
 ): string {
-  const msg = `Hola, te saluda ${supplierName}. Registra tu comercio en Suscrito Business para ver nuestro catálogo y hacer tus pedidos directo: ${registerUrl}`;
+  const msg = `Hola, te saluda ${supplierName}. Registra tu comercio en Suscrito Negocios para ver nuestro catálogo y hacer tus pedidos directo: ${registerUrl}`;
   return `https://wa.me/?text=${encodeURIComponent(msg)}`;
 }

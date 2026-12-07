@@ -172,11 +172,11 @@ export function AppShell({ role, actualRole, userName, children }: AppShellProps
               href={`/?switch=business&to=${encodeURIComponent(
                 isAdminAccount ? "/business/panel" : "/business"
               )}`}
-              title="Cambiar a Suscrito Business"
+              title="Cambiar a Suscrito Negocios"
               className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-ocean transition-colors hover:border-mint/60 hover:bg-mint/10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-mint/50"
             >
               <Building2 className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-              <span className="hidden sm:inline">Business</span>
+              <span className="hidden sm:inline">Negocios</span>
             </Link>
             <Badge variant={role === "admin" ? "ai" : role === "comprador" ? "info" : "success"}>
               {ROLE_LABEL[role]}
