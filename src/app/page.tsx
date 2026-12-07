@@ -3,7 +3,46 @@ import { WelcomeFlow } from "@/components/landing/WelcomeFlow";
 import { LAST_ROUTE_COOKIE, resolveUserHomePath } from "@/lib/authRedirect";
 import { createClient } from "@/lib/supabase/server";
 
-export default async function HomePage() {
+interface HomePageProps {
+  searchParams: Promise<{
+    switch?: string;
+    to?: string;
+    welcome?: string;
+  }>;
+}
+
+function sanitizeInternalPath(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed || !trimmed.startsWith("/") || trimmed.startsWith("//")) {
+    return null;
+  }
+  return trimmed;
+}
+
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const params = await searchParams;
+  const switchMode =
+    params.switch === "business" || params.switch === "hogar"
+      ? params.switch
+      : null;
+
+  if (switchMode) {
+    const isBusiness = switchMode === "business";
+    const targetTo =
+      sanitizeInternalPath(params.to) ??
+      (isBusiness ? "/business" : "/?welcome=1");
+
+    return (
+      <WelcomeFlow
+        key={`switch-${switchMode}-${targetTo}`}
+        autoRedirect
+        isBusiness={isBusiness}
+        initialRedirectPath={targetTo}
+        redirectDelayMs={1150}
+      />
+    );
+  }
+
   const headerStore = await headers();
   const autoRedirect = headerStore.get("x-suscrito-authenticated") === "1";
 
@@ -29,6 +68,7 @@ export default async function HomePage() {
 
   return (
     <WelcomeFlow
+      key={isBusiness ? "home-business" : "home-hogar"}
       autoRedirect={autoRedirect}
       isBusiness={isBusiness}
       initialRedirectPath={initialRedirectPath}

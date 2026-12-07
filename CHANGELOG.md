@@ -17,6 +17,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 - **Pantalla de bienvenida para cuentas Business (`src/app/page.tsx`, `src/components/landing/WelcomeFlow.tsx`, `src/lib/authRedirect.ts`):**
   - Extraído `resolveUserHomePath` en `src/lib/authRedirect.ts` para resolver la ruta de destino desde el servidor en `/` y en `GET /api/auth/home`.
   - Cuando el usuario abre Suscrito (`/`) con una cuenta o sesión Business (destino `/business*`), la pantalla de bienvenida muestra la etiqueta `Business` junto a `Suscrito` y cambia el eslogan a `"Negocio en modo piloto automático."` desde el primer render.
+  - Al cambiar entre versión Hogar y Business desde `AppShell.tsx`, `BusinessShell.tsx`, `ModeSwitcher.tsx` o `WelcomeFlow.tsx` (`/?switch=business|hogar&to=...`), se muestra la pantalla de bienvenida animada dibujando el logo con la etiqueta y eslogan de la versión destino antes de abrir el panel.
 - **Tarjetas del catálogo B2B (`src/components/business/BusinessCatalogView.tsx`):**
   - Eliminada la etiqueta `"Precio por cotizar"` en el pie de cada tarjeta de producto y alineados los botones de acción a la derecha (`justify-end`), manteniendo únicamente el aviso superior del catálogo.
 - **Catálogo B2B con precios ocultos para clientes (`src/app/business/page.tsx`, `src/components/business/BusinessCatalogView.tsx`, `src/app/business/actions.ts`):**

@@ -12,12 +12,14 @@ interface WelcomeFlowProps {
   autoRedirect?: boolean;
   isBusiness?: boolean;
   initialRedirectPath?: string | null;
+  redirectDelayMs?: number;
 }
 
 export function WelcomeFlow({
   autoRedirect = false,
   isBusiness = false,
   initialRedirectPath = null,
+  redirectDelayMs = 0,
 }: WelcomeFlowProps) {
   const router = useRouter();
   const [stage, setStage] = useState<"cover" | "overview">("cover");
@@ -27,6 +29,13 @@ export function WelcomeFlow({
   useEffect(() => {
     if (!autoRedirect) return;
     if (initialRedirectPath) {
+      router.prefetch(initialRedirectPath);
+      if (redirectDelayMs > 0) {
+        const timer = window.setTimeout(() => {
+          router.replace(initialRedirectPath);
+        }, redirectDelayMs);
+        return () => window.clearTimeout(timer);
+      }
       router.replace(initialRedirectPath);
       return;
     }
@@ -55,7 +64,7 @@ export function WelcomeFlow({
     return () => {
       cancelled = true;
     };
-  }, [autoRedirect, initialRedirectPath, router]);
+  }, [autoRedirect, initialRedirectPath, redirectDelayMs, router]);
 
   if (stage === "cover") {
     return (
@@ -136,7 +145,7 @@ export function WelcomeFlow({
               </Link>
 
               <Link
-                href="/business"
+                href="/?switch=business&to=%2Fbusiness"
                 className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-mint transition-colors hover:bg-white/[0.12]"
               >
                 <Building2 className="h-3.5 w-3.5" />

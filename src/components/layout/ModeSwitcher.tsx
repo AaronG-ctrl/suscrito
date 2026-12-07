@@ -16,12 +16,20 @@ interface ModeSwitcherProps {
  */
 export function ModeSwitcher({
   activeMode,
-  hogarHref = "/",
+  hogarHref = "/?welcome=1",
   businessHref = "/business",
   compact = false,
 }: ModeSwitcherProps) {
   const paddingClass = compact ? "px-2.5 py-1 text-[11px]" : "px-2.5 py-1 text-xs";
   const iconVisibility = compact ? "hidden sm:block" : "";
+  const resolvedHogarHref =
+    activeMode === "hogar"
+      ? hogarHref
+      : `/?switch=hogar&to=${encodeURIComponent(hogarHref)}`;
+  const resolvedBusinessHref =
+    activeMode === "business"
+      ? businessHref
+      : `/?switch=business&to=${encodeURIComponent(businessHref)}`;
 
   return (
     <div
@@ -30,7 +38,7 @@ export function ModeSwitcher({
       className="inline-flex shrink-0 items-center rounded-xl border border-slate-200/90 bg-slate-100/90 p-0.5 dark:border-slate-700 dark:bg-slate-800/90"
     >
       <Link
-        href={hogarHref}
+        href={resolvedHogarHref}
         className={`touch-manipulation inline-flex items-center gap-1 rounded-[10px] transition-colors ${paddingClass} ${
           activeMode === "hogar"
             ? "bg-mint font-bold text-ink shadow-sm"
@@ -42,7 +50,7 @@ export function ModeSwitcher({
       </Link>
 
       <Link
-        href={businessHref}
+        href={resolvedBusinessHref}
         className={`touch-manipulation inline-flex items-center gap-1 rounded-[10px] transition-colors ${paddingClass} ${
           activeMode === "business"
             ? "bg-mint font-bold text-ink shadow-sm"
