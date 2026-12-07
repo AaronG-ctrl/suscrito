@@ -7,6 +7,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed & Added
+- **QR de Pago Móvil en `/cliente/pagar/[id]` (`feat/pago-movil-qr`):**
+  - Agregado el QR recortado (`public/images/pago-movil-qr.png`) en la pestaña `Pago Móvil (Bs.)` de `PaymentCheckoutClient.tsx`.
 - **Desglose desplegable en `/cliente/pagar/[id]` (`feat/pagar-breakdown-dropdown`):**
   - En `PaymentCheckoutClient.tsx`, el resumen del pedido muestra por defecto únicamente **Total a pagar** (USD y Bs.) con un menú desplegable (`Ver desglose` / `Ocultar desglose`) que agrupa los costos en 2 líneas consistentes con la tarifa transparente: `Botellones 20 L` y `Llevarlos hasta tu puerta`.
 - **Corrección de recursión infinita RLS entre `orders` y `routes` (`fix/orders-rls-recursion`):**

@@ -128,6 +128,8 @@
   - Creado el esquema no expuesto `private` con funciones `SECURITY DEFINER` (`private.is_route_shopper(uuid)` y `private.client_has_active_order_on_route(uuid)`) y actualizadas las políticas RLS de `public.orders` y `public.routes` (`TO authenticated`) para romper la dependencia circular al confirmar planes en `/cliente/onboarding`.
 - **Desglose desplegable de tarifa transparente en `/cliente/pagar/[id]` (`feat/pagar-breakdown-dropdown`):**
   - Simplificado el resumen de [`PaymentCheckoutClient.tsx`](../../src/components/cliente/PaymentCheckoutClient.tsx) para mostrar por defecto solo el **Total a pagar** (USD y Bs.) con botón desplegable `Ver desglose` / `Ocultar desglose` de 2 ítems (`Botellones 20 L` y `Llevarlos hasta tu puerta`).
+- **QR de Pago Móvil en `/cliente/pagar/[id]` (`feat/pago-movil-qr`):**
+  - Agregada la imagen recortada del QR (`public/images/pago-movil-qr.png`) dentro de la pestaña `Pago Móvil (Bs.)` en [`PaymentCheckoutClient.tsx`](../../src/components/cliente/PaymentCheckoutClient.tsx).
 
 ---
 
