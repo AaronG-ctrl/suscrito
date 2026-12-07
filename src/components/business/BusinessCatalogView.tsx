@@ -28,6 +28,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { createB2BOrderAction } from "@/app/business/actions";
+import { stripGpsFromAddress } from "@/lib/geo";
 import {
   BusinessWhatsappChannelButtons,
   type B2BWhatsappChannel,
@@ -88,6 +89,63 @@ function normalizeText(value: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
+}
+
+function QtyInput({
+  value,
+  ariaLabel,
+  onCommit,
+  compact = false,
+}: {
+  value: number;
+  ariaLabel: string;
+  onCommit: (nextQty: number) => void;
+  compact?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function commitValue(raw: string) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setDraft(null);
+      return;
+    }
+    const parsed = Number.parseInt(trimmed, 10);
+    setDraft(null);
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+    onCommit(parsed === 0 ? 0 : Math.min(500, parsed));
+  }
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      aria-label={ariaLabel}
+      value={draft ?? String(value)}
+      onFocus={(e) => {
+        setDraft(String(value));
+        e.currentTarget.select();
+      }}
+      onChange={(e) => {
+        const digits = e.target.value.replace(/[^0-9]/g, "").slice(0, 3);
+        setDraft(digits);
+      }}
+      onBlur={(e) => commitValue(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        } else if (e.key === "Escape") {
+          setDraft(null);
+          e.currentTarget.blur();
+        }
+      }}
+      className={`price bg-transparent text-center text-xs font-extrabold text-ocean focus:outline-none focus:ring-1 focus:ring-mint dark:text-slate-100 ${
+        compact ? "h-6 w-9 rounded" : "h-7 w-10 rounded-md"
+      }`}
+    />
+  );
 }
 
 export interface InitialB2BClientData {
@@ -192,6 +250,17 @@ export function BusinessCatalogView({
     initialClientData?.address ?? ""
   );
   const [notes, setNotes] = useState("");
+  const [editingClientDetails, setEditingClientDetails] = useState<boolean>(
+    () =>
+      !Boolean(
+        initialClientData?.businessName?.trim() &&
+          initialClientData?.phone?.trim() &&
+          initialClientData?.address?.trim()
+      )
+  );
+  const hasCompleteClientProfile = Boolean(
+    businessName.trim() && phone.trim() && deliveryAddress.trim()
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -553,70 +622,46 @@ export function BusinessCatalogView({
         </Card>
       )}
 
-      {/* Banner Repetir último pedido */}
-      {lastOrder && activeRepeatItemsCount > 0 && (
-        <Card
-          padding="sm"
-          className="border-mint/40 bg-mint/10 dark:border-mint/30 dark:bg-mint/10"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-ocean dark:text-slate-100">
-                Último pedido #{lastOrder.orderNumber} · {activeRepeatItemsCount}{" "}
-                {activeRepeatItemsCount === 1 ? "producto" : "productos"}
-              </p>
-              <p className="truncate text-[11px] text-secondary">
-                {lastOrder.items
-                  .slice(0, 2)
-                  .map((i) => `${i.qty}× ${i.productName}`)
-                  .join(", ")}
-                {lastOrder.items.length > 2
-                  ? ` y ${lastOrder.items.length - 2} más`
-                  : ""}
-              </p>
-            </div>
+      {/* Buscador + repetir último pedido + filtro por rubro */}
+      <Card padding="sm" className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar envase, tina, bolsa, caja, limpieza o SKU..."
+              aria-label="Buscar producto en catálogo"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-9 text-sm text-ocean placeholder:text-slate-400 focus:border-mint focus:bg-white focus:outline-none focus:ring-2 focus:ring-mint/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-900"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-secondary hover:bg-slate-200/70 hover:text-ocean dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {lastOrder && activeRepeatItemsCount > 0 && (
             <button
               type="button"
               onClick={handleRepeatLastOrder}
-              className="touch-manipulation inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-mint px-3 text-xs font-bold text-ink shadow-sm transition-colors hover:bg-mint-hover"
+              title={`Repetir pedido #${lastOrder.orderNumber} (${activeRepeatItemsCount} productos)`}
+              className="touch-manipulation inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-mint px-3 text-xs font-bold text-ink shadow-sm transition-colors hover:bg-mint-hover"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Repetir en 1 toque
-            </button>
-          </div>
-        </Card>
-      )}
-
-      {/* Buscador + Selector de tasa BCV */}
-      <Card padding="sm" className="space-y-3">
-        <div className="relative">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-secondary"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar envase, tina, bolsa, caja, limpieza o SKU..."
-            aria-label="Buscar producto en catálogo"
-            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-9 text-sm text-ocean placeholder:text-slate-400 focus:border-mint focus:bg-white focus:outline-none focus:ring-2 focus:ring-mint/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-900"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              aria-label="Limpiar búsqueda"
-              className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-secondary hover:bg-slate-200/70 hover:text-ocean dark:hover:bg-slate-800 dark:hover:text-slate-100"
-            >
-              <X className="h-3.5 w-3.5" />
+              <span>Repetir #{lastOrder.orderNumber}</span>
             </button>
           )}
         </div>
-
-        <p className="text-[11px] text-secondary">
-          Arma tu pedido y envíalo a <strong className="text-ocean dark:text-slate-200">{supplierName}</strong> para recibir tu presupuesto con precios confirmados.
-        </p>
 
         {activeBusinessType !== "general" &&
           (hiddenCount > 0 || showFullCatalog) && (
@@ -642,7 +687,7 @@ export function BusinessCatalogView({
       {/* Pills horizontales de categorías */}
       <div className="relative">
         {canScrollCategoriesLeft && (
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 hidden items-center bg-gradient-to-r from-snow via-snow/90 to-transparent pr-4 pb-1 dark:from-slate-950 dark:via-slate-950/90 md:flex">
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 hidden items-center bg-gradient-to-r from-appbg via-appbg/90 to-transparent pr-4 pb-1 dark:from-[#090f1a] dark:via-[#090f1a]/90 md:flex">
             <button
               type="button"
               onClick={() => scrollCategoriesBy("left")}
@@ -697,7 +742,7 @@ export function BusinessCatalogView({
         </div>
 
         {canScrollCategoriesRight && (
-          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden items-center bg-gradient-to-l from-snow via-snow/90 to-transparent pl-4 pb-1 dark:from-slate-950 dark:via-slate-950/90 md:flex">
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden items-center bg-gradient-to-l from-appbg via-appbg/90 to-transparent pl-4 pb-1 dark:from-[#090f1a] dark:via-[#090f1a]/90 md:flex">
             <button
               type="button"
               onClick={() => scrollCategoriesBy("right")}
@@ -859,9 +904,11 @@ export function BusinessCatalogView({
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
-                        <span className="price min-w-[24px] text-center text-xs font-extrabold text-ocean dark:text-slate-100">
-                          {qtyInCart}
-                        </span>
+                        <QtyInput
+                          value={qtyInCart}
+                          ariaLabel={`Cantidad de ${product.name}`}
+                          onCommit={(nextQty) => setProductQty(product.id, nextQty)}
+                        />
                         <button
                           type="button"
                           onClick={() => setProductQty(product.id, qtyInCart + 1)}
@@ -1019,9 +1066,12 @@ export function BusinessCatalogView({
                       >
                         <Minus className="h-3 w-3" />
                       </button>
-                      <span className="price min-w-[20px] text-center font-bold text-ocean dark:text-slate-100">
-                        {qty}
-                      </span>
+                      <QtyInput
+                        compact
+                        value={qty}
+                        ariaLabel={`Cantidad de ${product.name} en carrito`}
+                        onCommit={(nextQty) => setProductQty(product.id, nextQty)}
+                      />
                       <button
                         type="button"
                         onClick={() => setProductQty(product.id, qty + 1)}
@@ -1119,61 +1169,101 @@ export function BusinessCatalogView({
 
             {isAuthenticated ? (
               <form onSubmit={handleConfirmOrder} className="space-y-2.5">
-                <p className="text-xs font-bold text-ocean dark:text-slate-100">
-                  Datos de tu comercio y entrega
-                </p>
+                {!editingClientDetails && hasCompleteClientProfile ? (
+                  <div className="flex items-start justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/50">
+                    <div className="min-w-0 space-y-0.5 text-xs">
+                      <p className="truncate font-bold text-ocean dark:text-slate-100">
+                        Entregar a: {businessName}
+                        <span className="font-medium text-secondary">
+                          {" "}
+                          · {phone}
+                        </span>
+                      </p>
+                      <p className="truncate text-[11px] text-secondary">
+                        {stripGpsFromAddress(deliveryAddress)}
+                        {rif.trim() ? ` · RIF ${rif.trim()}` : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingClientDetails(true)}
+                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+                    >
+                      Editar
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-ocean dark:text-slate-100">
+                        Datos de tu comercio y entrega
+                      </p>
+                      {hasCompleteClientProfile && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingClientDetails(false)}
+                          className="text-[11px] font-semibold text-ocean underline decoration-mint decoration-2 underline-offset-2 dark:text-mint"
+                        >
+                          Listo
+                        </button>
+                      )}
+                    </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input
-                    type="text"
-                    required
-                    value={businessName}
-                    onChange={(e) => setBusinessName(e.target.value)}
-                    placeholder="Nombre del comercio *"
-                    aria-label="Nombre del comercio"
-                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  />
-                  <input
-                    type="text"
-                    value={contactName}
-                    onChange={(e) => setContactName(e.target.value)}
-                    placeholder="Persona contacto"
-                    aria-label="Persona contacto"
-                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  />
-                </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        required
+                        value={businessName}
+                        onChange={(e) => setBusinessName(e.target.value)}
+                        placeholder="Nombre del comercio *"
+                        aria-label="Nombre del comercio"
+                        className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                      <input
+                        type="text"
+                        value={contactName}
+                        onChange={(e) => setContactName(e.target.value)}
+                        placeholder="Persona contacto"
+                        aria-label="Persona contacto"
+                        className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                    </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="Teléfono / WhatsApp *"
-                    aria-label="Teléfono o WhatsApp"
-                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  />
-                  <input
-                    type="text"
-                    value={rif}
-                    onChange={(e) => setRif(e.target.value)}
-                    placeholder={
-                      includesIva ? "RIF (recomendado p/ factura)" : "RIF (opcional)"
-                    }
-                    aria-label="RIF del comercio"
-                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  />
-                </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input
+                        type="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="Teléfono / WhatsApp *"
+                        aria-label="Teléfono o WhatsApp"
+                        className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                      <input
+                        type="text"
+                        value={rif}
+                        onChange={(e) => setRif(e.target.value)}
+                        placeholder={
+                          includesIva
+                            ? "RIF (recomendado p/ factura)"
+                            : "RIF (opcional)"
+                        }
+                        aria-label="RIF del comercio"
+                        className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                    </div>
 
-                <input
-                  type="text"
-                  required
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  placeholder="Dirección exacta de entrega en Caracas *"
-                  aria-label="Dirección exacta de entrega"
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
+                    <input
+                      type="text"
+                      required
+                      value={deliveryAddress}
+                      onChange={(e) => setDeliveryAddress(e.target.value)}
+                      placeholder="Dirección exacta de entrega en Caracas *"
+                      aria-label="Dirección exacta de entrega"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                  </>
+                )}
 
                 <input
                   type="text"
@@ -1185,7 +1275,7 @@ export function BusinessCatalogView({
                 />
 
                 {submitError && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
                     {submitError}
                   </div>
                 )}

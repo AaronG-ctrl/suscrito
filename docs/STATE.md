@@ -64,6 +64,10 @@
 - **Fase 1 UX minimalista en `/business/panel` (`BusinessPanelClient.tsx`):**
   - Buscador rápido en `Pedidos` (por `#pedido`, comercio, teléfono o ítems) y pills de estado en carrusel horizontal de una sola línea.
   - Buscador + filtro **`Con saldo`** en `Comercios`, tarjetas minimalistas con máximo 3 acciones directas (`Invitar` / `Seguimiento`, `Ajustes`, `+ Pedido`) y `BottomSheet` **"Configurar comercio"** para editar rubro, tasa asignada (incluida personalizada), seguimiento WhatsApp, pin GPS y enlace de invitación.
+- **Fase 2 catálogo de baja fricción en `/business` (`BusinessCatalogView.tsx`):**
+  - Cabecera compactada eliminando el texto redundante bajo el buscador e integrando **`Repetir #N`** junto al input de búsqueda; degradados laterales de categorías alineados con `bg-appbg` / `#090f1a`.
+  - Cantidades editables directamente con teclado numérico (`QtyInput`, 1–500) en tarjetas de producto y líneas del carrito.
+  - Checkout resumido en 2 líneas (`Entregar a: [Comercio] · [Dirección]` + botón `Editar` / `Listo`) cuando el comercio ya tiene ficha completa.
 
 ---
 

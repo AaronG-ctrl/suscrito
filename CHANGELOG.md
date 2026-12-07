@@ -7,6 +7,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Changed
+- **Fase 2 catálogo de baja fricción en `/business` (`src/components/business/BusinessCatalogView.tsx`):**
+  - Compactada la cabecera del catálogo integrando **`Repetir #N`** junto al buscador, eliminando el párrafo redundante y alineando los degradados laterales de categorías con `appbg` / `#090f1a`.
+  - Reemplazado el texto estático de cantidad por `QtyInput` (`inputMode="numeric"`) en tarjetas y carrito para teclear cantidades B2B directamente (1–500).
+  - Resumidos los datos de entrega en el checkout para comercios con ficha completa (`Entregar a: ...` + botón `Editar`/`Listo`).
 - **Fase 1 UX minimalista y agilidad en `/business/panel` (`src/components/business/BusinessPanelClient.tsx`):**
   - Agregado buscador rápido en `Pedidos` (por `#pedido`, comercio, teléfono o productos) y convertidos los pills de filtro de estado a carrusel horizontal en una sola línea para móvil.
   - Agregado buscador en `Comercios` y pill de filtro rápido **`Con saldo`** con contador de comercios con deuda pendiente.
