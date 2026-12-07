@@ -17,6 +17,10 @@ export const PUBLIC_ACCOUNT_URL =
 
 const CARACAS_OFFSET_MS = 4 * 60 * 60 * 1000;
 
+export function formatFollowupFrequencyShort(frequencyDays: number): string {
+  return frequencyDays <= 0 ? "Único" : `c/${frequencyDays}d`;
+}
+
 export function getCaracasTodayIso(): string {
   return new Date(Date.now() - CARACAS_OFFSET_MS).toISOString().slice(0, 10);
 }
@@ -551,7 +555,7 @@ export function buildFollowupOutboxFeed(params: {
       id: `invoice:${debt.client.id}`,
       kind: "COBRO_FACTURA",
       client: debt.client,
-      title: "Seguimiento de factura / abono",
+      title: "Seguimiento de factura por cobrar",
       subtitle: `${formatUsd(debt.pendingUsd)} (${formatBs(
         pendingBs
       )} a ${rateLabel}) · ${debt.openOrders.length} ${
@@ -599,9 +603,16 @@ export function buildFollowupOutboxFeed(params: {
       id: `followup:${f.id}`,
       kind: "SEGUIMIENTO_PEDIDO",
       client,
-      title: "Seguimiento para nuevo pedido",
+      title:
+        f.frequency_days <= 0
+          ? "Recordatorio único"
+          : "Seguimiento para nuevo pedido",
       subtitle:
-        f.suggested_products.length > 0
+        f.frequency_days <= 0
+          ? f.suggested_products.length > 0
+            ? `Único · Insumos: ${f.suggested_products.join(", ")}`
+            : "Recordatorio único (sin periodicidad)"
+          : f.suggested_products.length > 0
           ? `Cada ${f.frequency_days}d · Insumos: ${f.suggested_products.join(", ")}`
           : `Seguimiento periódico cada ${f.frequency_days} días`,
       urgencyLabel:
@@ -637,7 +648,7 @@ export function buildFollowupOutboxFeed(params: {
       id: `suggestion:${s.client.id}`,
       kind: "SEGUIMIENTO_PEDIDO",
       client: s.client,
-      title: "Sugerencia de pedido (historial)",
+      title: "Sugerencia de pedido",
       subtitle: s.reason,
       urgencyLabel: `Sugerido c/${s.recommendedFrequencyDays}d`,
       urgencyVariant: "ai",

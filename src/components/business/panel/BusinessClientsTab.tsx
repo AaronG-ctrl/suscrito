@@ -29,6 +29,7 @@ import { Badge } from "@/components/ui/Badge";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { formatFollowupFrequencyShort } from "@/lib/b2bFollowups";
 import {
   B2B_RATE_OPTIONS,
   getB2BRateMeta,
@@ -510,7 +511,7 @@ export function BusinessClientsTab({
                         {B2B_BUSINESS_TYPE_SHORT_LABELS[businessType]} · Tasa:{" "}
                         {rateLabel}
                         {activeFollowup?.active
-                          ? ` · Seguimiento c/${activeFollowup.frequency_days}d`
+                          ? ` · Seguimiento ${formatFollowupFrequencyShort(activeFollowup.frequency_days)}`
                           : ""}
                       </p>
                     </div>
@@ -553,7 +554,7 @@ export function BusinessClientsTab({
                         <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
                         <span>
                           {activeFollowup?.active
-                            ? `c/${activeFollowup.frequency_days}d`
+                            ? formatFollowupFrequencyShort(activeFollowup.frequency_days)
                             : "Seguimiento"}
                         </span>
                       </button>
@@ -856,7 +857,7 @@ export function BusinessClientsTab({
                       <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
                       <span>
                         {activeFollowup?.active
-                          ? `Seguimiento c/${activeFollowup.frequency_days}d`
+                          ? `Seguimiento ${formatFollowupFrequencyShort(activeFollowup.frequency_days)}`
                           : "Seguimiento WA"}
                       </span>
                     </button>
