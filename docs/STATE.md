@@ -101,6 +101,8 @@
   - Nuevo [`BusinessFollowupFormSheet.tsx`](../../src/components/business/panel/BusinessFollowupFormSheet.tsx) aislado (usado tanto por `+ Seguimiento` con selector de comercio como por `Editar` sin selector de comercio), con opción `Único` a la izquierda de `7d`, edición de fecha, insumos clave, nota personal, pausa/reanudación, `Atendido` y eliminación.
 - **Edición completa de comercio en `Ajustes` (`feat/b2b-client-settings-edit`):**
   - Nueva acción `updateB2BClientProfileAction` y formulario unificado en [`BusinessClientsTab.tsx`](../../src/components/business/panel/BusinessClientsTab.tsx) para editar nombre del comercio, contacto, teléfono, dirección (junto a `Fijar pin GPS`), rubro y tasa asignada; eliminada la sección `Acciones del comercio` y `Seguimiento WA`, dejando abajo `Copiar enlace` + `Enviar enlace` y `Regenerar enlace`.
+- **Código de color por tipo de actividad en `Actividad` (`feat/actividad-color-etiquetas`):**
+  - Definido un código de color visual en [`BusinessOrdersTab.tsx`](../../src/components/business/panel/BusinessOrdersTab.tsx) para **Cotizaciones** (ámbar), **Despachos** (celeste/azul) y **Seguimientos** (violeta), con indicador en los filtros y encabezados de sección, borde acorde en cada tarjeta y etiquetas coloreadas para identificar el tipo de cada ítem (`Cotización · Por cotizar`, `Despacho · Recibido/Preparando/En ruta`, `Seguimiento · Presupuesto listo`, `Seguimiento de factura por cobrar`, `Sugerencia de pedido`, `Recordatorio único`, `Seguimiento para nuevo pedido`).
 
 ---
 
