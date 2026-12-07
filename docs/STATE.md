@@ -94,7 +94,7 @@
 - **Pestaña `Actividad` + fecha programada de entrega (`feat/b2b-activity-tab-and-delivery-date`):**
   - Migración `20261207_add_b2b_scheduled_delivery_date.sql` aplicada en Supabase (`b2b_orders.scheduled_delivery_date`).
   - Nuevo [`BusinessDeliveryDateSelector.tsx`](../../src/components/business/BusinessDeliveryDateSelector.tsx) (default `Hoy`, con `Mañana` y selector de fecha) integrado en `/business` (`BusinessCatalogView.tsx`, habilitando también pedidos directos para clientes con enlace único), `BusinessCreateOrderSheet.tsx` y `BusinessQuoteEditorSheet.tsx`.
-  - Renombrada la pestaña `Pedidos` a `Actividad` en `BusinessShell.tsx`, eliminando el botón `Crear pedido` de esa vista y organizando [`BusinessOrdersTab.tsx`](../../src/components/business/panel/BusinessOrdersTab.tsx) en 4 filtros (`Todo`, `Cotizaciones`, `Despachos`, `Seguimientos`): `POR_COTIZAR` por antigüedad, despachos próximos en orden cronológico de entrega, y `COTIZADO` esperando aprobación junto a `buildFollowupOutboxFeed`.
+  - Renombrada la pestaña `Pedidos` a `Actividad` en `BusinessShell.tsx`, eliminando el botón `Crear pedido` de esa vista y organizando [`BusinessOrdersTab.tsx`](../../src/components/business/panel/BusinessOrdersTab.tsx) en 4 filtros (`Todo`, `Cotizaciones`, `Despachos`, `Seguimientos`): `POR_COTIZAR` por antigüedad, despachos próximos en orden cronológico de entrega, y `COTIZADO` esperando aprobación junto a `buildFollowupOutboxFeed`, con botón directo `+ Seguimiento` (`openCreateForm` en `BusinessRemindersSheet.tsx`) y sin controles redundantes (`Bandeja WA` / `Configurar todos →`).
 
 ---
 

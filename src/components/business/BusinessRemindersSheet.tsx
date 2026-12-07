@@ -63,6 +63,7 @@ interface BusinessRemindersSheetProps {
   onFollowupsChange: (next: B2BClientFollowup[]) => void;
   initialTab?: ReminderSheetTab;
   preselectedClientId?: string | null;
+  openCreateForm?: boolean;
   tasaBcvUsd: number;
   tasaBcvEur: number;
   rateMode: B2BRateCurrency;
@@ -79,6 +80,7 @@ export function BusinessRemindersSheet({
   onFollowupsChange,
   initialTab = "seguimientos",
   preselectedClientId = null,
+  openCreateForm = false,
   tasaBcvUsd,
   tasaBcvEur,
   rateMode,
@@ -151,10 +153,17 @@ export function BusinessRemindersSheet({
         setFormProductsText("");
       }
       setShowForm(true);
+    } else if (openCreateForm) {
+      setFormClientId(clients[0]?.id ?? "");
+      setFormFrequency("14");
+      setFormNextDate(getCaracasTodayIso());
+      setFormNote("");
+      setFormProductsText("");
+      setShowForm(true);
     } else {
       setShowForm(false);
     }
-  }, [open, initialTab, preselectedClientId, followups]);
+  }, [open, initialTab, preselectedClientId, openCreateForm, followups, clients]);
 
   const outboxFeed = useMemo(
     () =>
