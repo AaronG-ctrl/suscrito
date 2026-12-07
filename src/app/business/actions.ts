@@ -210,14 +210,16 @@ export async function createB2BOrderAction(
     let clientRecord: B2BClient;
 
     if (existingClient) {
+      const preservedBusinessName =
+        existingClient.business_name?.trim() || businessName;
       const { data: updatedClient, error: updClientErr } = await admin
         .from("b2b_clients")
         .update({
-          business_name: businessName,
+          business_name: preservedBusinessName,
           contact_name: contactName || existingClient.contact_name,
-          phone,
-          rif: rif ?? existingClient.rif,
-          address: deliveryAddress,
+          phone: phone || existingClient.phone,
+          rif: rif || existingClient.rif,
+          address: deliveryAddress || existingClient.address,
           default_requires_iva: Boolean(payload.includesIva),
         })
         .eq("id", existingClient.id)

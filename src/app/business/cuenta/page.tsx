@@ -11,6 +11,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { BusinessClientProfileButton } from "@/components/business/BusinessClientProfileButton";
+import { BusinessLiveSync } from "@/components/business/BusinessLiveSync";
 import { BusinessQuoteDecisionActions } from "@/components/business/BusinessQuoteDecisionActions";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -384,6 +385,7 @@ export default async function BusinessAccountPage() {
 
   return (
     <div className="space-y-4">
+      {client && <BusinessLiveSync scope="client" />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-extrabold text-ocean dark:text-slate-100">

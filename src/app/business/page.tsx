@@ -7,6 +7,7 @@ import {
   type InitialB2BClientData,
 } from "@/components/business/BusinessCatalogView";
 import { BusinessWhatsappHeaderButton } from "@/components/business/BusinessWhatsappChannels";
+import { BusinessLiveSync } from "@/components/business/BusinessLiveSync";
 import {
   normalizeB2BRateType,
   resolveB2BRateValue,
@@ -178,31 +179,39 @@ export default async function BusinessHomePage({
     }
   }
 
-  const initialClientData: InitialB2BClientData | null = context.current
-    ? {
-        businessName:
-          context.clientProfile?.business_name ??
-          context.current.profile?.full_name ??
-          "",
-        contactName:
-          context.clientProfile?.contact_name ??
-          context.current.profile?.full_name ??
-          "",
-        phone:
-          context.clientProfile?.phone ?? context.current.profile?.phone ?? "",
-        rif: context.clientProfile?.rif ?? "",
-        address:
-          context.clientProfile?.address ??
-          context.current.profile?.address ??
-          "",
-        defaultRequiresIva: Boolean(context.clientProfile?.default_requires_iva),
-      }
-    : null;
+  const initialClientData: InitialB2BClientData | null =
+    context.current || context.clientProfile
+      ? {
+          businessName:
+            context.clientProfile?.business_name ??
+            context.current?.profile?.full_name ??
+            "",
+          contactName:
+            context.clientProfile?.contact_name ??
+            context.current?.profile?.full_name ??
+            "",
+          phone:
+            context.clientProfile?.phone ??
+            context.current?.profile?.phone ??
+            "",
+          rif: context.clientProfile?.rif ?? "",
+          address:
+            context.clientProfile?.address ??
+            context.current?.profile?.address ??
+            "",
+          defaultRequiresIva: Boolean(
+            context.clientProfile?.default_requires_iva
+          ),
+        }
+      : null;
 
   const whatsappChannels = await getSupplierWhatsappChannels(supplier);
 
   return (
     <div className="space-y-3.5">
+      {(context.current || context.clientProfile) && (
+        <BusinessLiveSync scope="client" />
+      )}
       <div className="flex items-center justify-between gap-3 px-0.5">
         <div className="min-w-0">
           <h1 className="truncate text-lg font-extrabold tracking-tight text-ocean sm:text-xl dark:text-slate-100">
