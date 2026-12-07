@@ -157,7 +157,7 @@ export function BusinessShell({
                 Suscrito
               </span>
               <span className="rounded-md bg-mint/15 px-1.5 py-0.5 text-[10px] font-bold tracking-tight text-mint-hover sm:text-[11px] dark:bg-mint/15 dark:text-mint">
-                Business
+                Negocios
               </span>
             </span>
           </Link>
@@ -238,7 +238,7 @@ export function BusinessShell({
         aria-label={
           isSupplierView
             ? "Navegación del panel proveedor"
-            : "Navegación Suscrito Business"
+            : "Navegación Suscrito Negocios"
         }
         className="shrink-0 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:fixed sm:bottom-0 sm:left-0 sm:right-0 sm:z-30 sm:pb-0 dark:border-slate-800 dark:bg-[#090f1a]/95"
       >

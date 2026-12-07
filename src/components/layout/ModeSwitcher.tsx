@@ -58,7 +58,7 @@ export function ModeSwitcher({
         }`}
       >
         <Building2 className={`h-3 w-3 shrink-0 ${iconVisibility}`} />
-        <span>Business</span>
+        <span>Negocios</span>
       </Link>
     </div>
   );

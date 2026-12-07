@@ -9,7 +9,7 @@
 
 ## Qué funciona y está verificado en producción (`v1.0.0`)
 
-- **Autenticación, persistencia de sesión y control de roles (`src/middleware.ts`, `src/lib/authRedirect.ts`, `SessionKeepAlive.tsx`, `WelcomeFlow.tsx`):** acceso protegido por rol para `/cliente/*`, `/comprador/*` y `/admin/*`, más `/login`, `/registro` y `/auth/callback`; cookies persistentes de 400 días, refresco automático al volver a la PWA móvil y redirección desde `/` mostrando la pantalla de bienvenida animada (`SuscritoLogo` + `Suscrito`, con insignia `Business` y eslogan `"Negocio en modo piloto automático."` cuando el destino es `/business*`) mientras carga el panel correspondiente.
+- **Autenticación, persistencia de sesión y control de roles (`src/middleware.ts`, `src/lib/authRedirect.ts`, `SessionKeepAlive.tsx`, `WelcomeFlow.tsx`):** acceso protegido por rol para `/cliente/*`, `/comprador/*` y `/admin/*`, más `/login`, `/registro` y `/auth/callback`; cookies persistentes de 400 días, refresco automático al volver a la PWA móvil y redirección desde `/` mostrando la pantalla de bienvenida animada (`SuscritoLogo` + `Suscrito`, con insignia `Negocios` y eslogan `"Negocio en modo piloto automático."` cuando el destino es `/business*`) mientras carga el panel correspondiente.
 - **Flujo de cliente (`/cliente/*`):** onboarding asistido con Gemini IA (`/api/ai/onboarding`), selector de dirección en mapa (`AddressMapPicker`), checkout con tasa BCV y subida/precheck de comprobantes de Pago Móvil o Binance (`/api/ai/precheck-payment`), control de suscripción y seguimiento en vivo (`LiveDeliveryMap`).
 - **Flujo de comprador/conductor (`/comprador/*`):** dashboard de rutas, check-in, pantalla de compras con validación OCR de facturas (`/api/ai/validate-receipt`), billetera y pantalla de reparto (`RouteDeliveryClient`).
 - **GPS interno 100% dentro de Suscrito (`DriverNavigationOverlay.tsx` + `/api/geo/route`):**
@@ -74,6 +74,8 @@
   - Variantes `dark:` aplicadas al selector `Tipo de comercio` en `/business/registro`.
 - **Fase 4 modularización interna del Panel Proveedor (`src/components/business/panel/`):**
   - Dividido `BusinessPanelClient.tsx` en módulos por pestaña (`panelShared.ts`, `BusinessOrdersTab.tsx`, `BusinessClientsTab.tsx`, `BusinessCatalogTab.tsx`, `BusinessSummaryTab.tsx`, `BusinessCreateOrderSheet.tsx`), manteniendo intactos los exports públicos y el comportamiento.
+- **Estandarización de marca en español (`Suscrito Negocios`):**
+  - Reemplazada toda referencia visible a `"Business"` por `"Negocios"` en la interfaz de usuario (`WelcomeFlow.tsx`, `AppShell.tsx`, `ModeSwitcher.tsx`, `BusinessShell.tsx`, `src/app/business/panel/page.tsx`) y mensajes de WhatsApp (`panelShared.ts`, `BusinessCatalogView.tsx`, `BusinessQuoteDecisionActions.tsx`).
 
 ---
 

@@ -68,7 +68,7 @@ export function BusinessQuoteDecisionActions({
   if (resultState?.decision === "APPROVE") {
     const approveMsg = `Hola ${supplierName}, soy ${businessName}. Acabo de APROBAR el Presupuesto #${orderNumber} por ${formatUsd(
       totalUsd
-    )}${totalBsSuffix} en Suscrito Business.${
+    )}${totalBsSuffix} en Suscrito Negocios.${
       resultState.deliveryPin ? ` PIN de entrega: ${resultState.deliveryPin}.` : ""
     }`;
 
