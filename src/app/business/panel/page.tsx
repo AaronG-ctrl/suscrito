@@ -228,6 +228,8 @@ export default async function BusinessPanelPage() {
             preferred_rate_type: cl.preferred_rate_type ?? "USD",
             custom_rate_bs: cl.custom_rate_bs ?? null,
             payment_terms_days: cl.payment_terms_days ?? 14,
+            user_id: cl.user_id ?? null,
+            access_token: cl.access_token ?? null,
           }
         : null,
       items: itemsByOrder.get(o.id) ?? [],

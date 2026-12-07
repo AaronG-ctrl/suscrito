@@ -26,7 +26,10 @@ import {
   resolveB2BRateValue,
   type B2BRateSnapshot,
 } from "@/lib/b2bRates";
-import { buildB2BQuoteWhatsappText } from "@/lib/b2bWhatsapp";
+import {
+  buildB2BQuoteWhatsappText,
+  resolveClientBusinessUrl,
+} from "@/lib/b2bWhatsapp";
 import { formatUsd, roundMoney } from "@/lib/pricing";
 import {
   B2B_DELIVERY_STATUS_META,
@@ -51,7 +54,32 @@ import {
   type PanelProductRow,
 } from "./panelShared";
 
-type ActivityFilter = "TODO" | "COTIZACIONES" | "DESPACHOS" | "SEGUIMIENTOS";
+type ActivityCategory = "COTIZACIONES" | "DESPACHOS" | "SEGUIMIENTOS";
+type ActivityFilter = "TODO" | ActivityCategory;
+
+const ACTIVITY_COLOR_META: Record<
+  ActivityCategory,
+  { dotClass: string; tagClass: string }
+> = {
+  COTIZACIONES: {
+    dotClass: "bg-amber-500 dark:bg-amber-400",
+    tagClass:
+      "border-amber-300/80 bg-amber-50 text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-200",
+  },
+  DESPACHOS: {
+    dotClass: "bg-sky-500 dark:bg-sky-400",
+    tagClass:
+      "border-sky-300/80 bg-sky-50 text-sky-800 dark:border-sky-700/70 dark:bg-sky-950/50 dark:text-sky-200",
+  },
+  SEGUIMIENTOS: {
+    dotClass: "bg-violet-500 dark:bg-violet-400",
+    tagClass:
+      "border-violet-300/80 bg-violet-50 text-violet-800 dark:border-violet-700/70 dark:bg-violet-950/50 dark:text-violet-200",
+  },
+};
+
+const ACTIVITY_TAG_BASE_CLASS =
+  "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold";
 
 interface BusinessOrdersTabProps {
   supplier: B2BSupplier;
@@ -227,6 +255,7 @@ export function BusinessOrdersTab({
             isOverdue: item.invoiceMeta.isOverdue,
             maxDaysDelivered: item.invoiceMeta.maxDaysDelivered,
             variantIndex: item.defaultVariantIndex,
+            origin: appOrigin,
           })
         : buildHumanFollowupMessage({
             supplierName: supplier.name,
@@ -236,6 +265,7 @@ export function BusinessOrdersTab({
             daysSinceLastOrder: item.orderMeta?.daysSinceLastOrder,
             customNote: item.orderMeta?.customNote,
             variantIndex: item.defaultVariantIndex,
+            origin: appOrigin,
           });
 
     return buildClientWhatsappUrl(item.client.phone, message);
@@ -299,7 +329,11 @@ export function BusinessOrdersTab({
               totalUsd: Number(order.total_usd || 0),
               exchangeRateBs: order.exchange_rate_bs,
               quoteNotes: order.quote_notes,
-              accountUrl: `${appOrigin}/business/cuenta`,
+              accountUrl: resolveClientBusinessUrl({
+                origin: appOrigin,
+                client: order.client,
+                to: "cuenta",
+              }),
             })
           )
         : mode === "QUOTE"
@@ -312,6 +346,19 @@ export function BusinessOrdersTab({
             `Hola ${order.client?.business_name ?? ""}, te escribimos de ${supplier.name} sobre tu Pedido ${orderLabel}. Total: ${formatUsd(order.total_usd)} · Abonado: ${formatUsd(order.paid_usd)} · Saldo pendiente: ${formatUsd(balanceUsd)}.`
           );
 
+    const activityCategory: ActivityCategory =
+      mode === "QUOTE"
+        ? "COTIZACIONES"
+        : mode === "DISPATCH"
+        ? "DESPACHOS"
+        : "SEGUIMIENTOS";
+    const activityLabel =
+      mode === "QUOTE"
+        ? `Cotización · ${delMeta.label}`
+        : mode === "DISPATCH"
+        ? `Despacho · ${delMeta.label}`
+        : `Seguimiento · ${delMeta.label}`;
+
     return (
       <Card
         key={order.id}
@@ -319,9 +366,9 @@ export function BusinessOrdersTab({
         className={`space-y-3 ${
           mode === "QUOTE"
             ? "border-amber-300/80 dark:border-amber-700/70"
-            : mode === "QUOTED_FOLLOWUP"
-            ? "border-mint/60 dark:border-mint/50"
-            : ""
+            : mode === "DISPATCH"
+            ? "border-sky-300/80 dark:border-sky-700/70"
+            : "border-violet-300/80 dark:border-violet-700/70"
         }`}
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -371,7 +418,11 @@ export function BusinessOrdersTab({
                 </span>
               </Badge>
             ) : null}
-            <Badge variant={delMeta.variant}>{delMeta.label}</Badge>
+            <span
+              className={`${ACTIVITY_TAG_BASE_CLASS} ${ACTIVITY_COLOR_META[activityCategory].tagClass}`}
+            >
+              {activityLabel}
+            </span>
             {mode === "DISPATCH" && (
               <Badge variant={payMeta.variant}>{payMeta.label}</Badge>
             )}
@@ -586,6 +637,12 @@ export function BusinessOrdersTab({
                     : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
                 }`}
               >
+                {f.id !== "TODO" && (
+                  <span
+                    className={`h-2 w-2 rounded-full ${ACTIVITY_COLOR_META[f.id].dotClass}`}
+                    aria-hidden="true"
+                  />
+                )}
                 <span>{f.label}</span>
                 {f.count > 0 && (
                   <span
@@ -623,7 +680,11 @@ export function BusinessOrdersTab({
             {showCotizaciones && toQuoteOrders.length > 0 && (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                  <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                    <span
+                      className={`h-2 w-2 rounded-full ${ACTIVITY_COLOR_META.COTIZACIONES.dotClass}`}
+                      aria-hidden="true"
+                    />
                     Cotizaciones por hacer ({toQuoteOrders.length})
                   </h2>
                   <span className="text-[11px] text-secondary">
@@ -639,7 +700,11 @@ export function BusinessOrdersTab({
             {showDespachos && dispatchOrders.length > 0 && (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                  <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                    <span
+                      className={`h-2 w-2 rounded-full ${ACTIVITY_COLOR_META.DESPACHOS.dotClass}`}
+                      aria-hidden="true"
+                    />
                     Despachos próximos ({dispatchOrders.length})
                   </h2>
                   <span className="text-[11px] text-secondary">
@@ -655,7 +720,11 @@ export function BusinessOrdersTab({
             {showSeguimientos && totalFollowupsCount > 0 && (
               <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                  <h2 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-ocean dark:text-slate-200">
+                    <span
+                      className={`h-2 w-2 rounded-full ${ACTIVITY_COLOR_META.SEGUIMIENTOS.dotClass}`}
+                      aria-hidden="true"
+                    />
                     Seguimientos ({totalFollowupsCount})
                   </h2>
                 </div>
@@ -673,15 +742,21 @@ export function BusinessOrdersTab({
                     {outboxItems.map((item) => {
                       const waHref = buildOutboxWhatsappHref(item);
                       return (
-                        <Card key={item.id} padding="sm" className="space-y-2">
+                        <Card
+                          key={item.id}
+                          padding="sm"
+                          className="space-y-2 border-violet-300/80 dark:border-violet-700/70"
+                        >
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="text-sm font-extrabold text-ocean dark:text-slate-100">
                                   {item.client.business_name}
                                 </span>
-                                <span className="text-xs font-semibold text-secondary">
-                                  · {item.title}
+                                <span
+                                  className={`${ACTIVITY_TAG_BASE_CLASS} ${ACTIVITY_COLOR_META.SEGUIMIENTOS.tagClass}`}
+                                >
+                                  {item.title}
                                 </span>
                               </div>
                               <p className="text-xs text-secondary">

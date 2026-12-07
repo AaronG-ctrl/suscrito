@@ -1,4 +1,5 @@
 import type { PanelOrderRow } from "@/components/business/BusinessPanelClient";
+import { resolveClientBusinessUrl } from "@/lib/b2bWhatsapp";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_BUSINESS_TYPE_SHORT_LABELS,
@@ -117,12 +118,16 @@ export interface FollowupSuggestion {
  */
 export function buildHumanFollowupMessage(params: {
   supplierName: string;
-  client: Pick<B2BClient, "business_name" | "contact_name" | "business_type">;
+  client: Pick<
+    B2BClient,
+    "business_name" | "contact_name" | "business_type" | "user_id" | "access_token"
+  >;
   habitualProducts?: string[];
   complementaryProducts?: string[];
   daysSinceLastOrder?: number;
   customNote?: string | null;
   variantIndex?: number;
+  origin?: string | null;
 }): string {
   const {
     supplierName,
@@ -131,7 +136,14 @@ export function buildHumanFollowupMessage(params: {
     daysSinceLastOrder,
     customNote,
     variantIndex = 0,
+    origin,
   } = params;
+
+  const catalogUrl = resolveClientBusinessUrl({
+    origin,
+    client,
+    to: "catalog",
+  });
 
   const variant = ((variantIndex % 5) + 5) % 5;
   const contact = client.contact_name?.trim();
@@ -154,8 +166,8 @@ export function buildHumanFollowupMessage(params: {
           : `Pasaba a saludarte y ponernos a la orden por si necesitan reponer insumos esta semana en ${client.business_name}.`,
         noteLine,
         topHabitual
-          ? `Si necesitas reponer algo, me avisas por aquí mismo o puedes armar tu cotización sin compromiso alguno en nuestro catálogo: ${PUBLIC_BUSINESS_URL}`
-          : `Te comparto nuestro catálogo para que armes tu cotización sin compromiso alguno cuando gustes: ${PUBLIC_BUSINESS_URL}`,
+          ? `Si necesitas reponer algo, me avisas por aquí mismo o puedes armar tu cotización sin compromiso alguno en nuestro catálogo: ${catalogUrl}`
+          : `Te comparto nuestro catálogo para que armes tu cotización sin compromiso alguno cuando gustes: ${catalogUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -167,7 +179,7 @@ export function buildHumanFollowupMessage(params: {
           ? `Te escribo de ${supplierName} para ver si ya les toca reponer ${topHabitual} antes de que se queden cortos.`
           : `Te escribo de ${supplierName} para saludarte y quedar a tu entera disposición con nuestros insumos para estos días.`,
         noteLine,
-        `Cualquier cosa me respondes por acá y te lo preparamos rápido, o puedes entrar a nuestro catálogo y hacer tu cotización sin compromiso alguno: ${PUBLIC_BUSINESS_URL}`,
+        `Cualquier cosa me respondes por acá y te lo preparamos rápido, o puedes entrar a nuestro catálogo y hacer tu cotización sin compromiso alguno: ${catalogUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -181,7 +193,7 @@ export function buildHumanFollowupMessage(params: {
           ? `Quería confirmar si necesitas apartar insumos para esta semana, como ${topHabitual}.`
           : `Quería pasar a saludarte y confirmar si necesitan algún insumo para el movimiento de esta semana en ${client.business_name}.`,
         noteLine,
-        `Te dejo por aquí nuestro catálogo para que puedas hacer tu cotización sin compromiso alguno: ${PUBLIC_BUSINESS_URL}`,
+        `Te dejo por aquí nuestro catálogo para que puedas hacer tu cotización sin compromiso alguno: ${catalogUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -193,7 +205,7 @@ export function buildHumanFollowupMessage(params: {
           ? `Estamos organizando rutas de despacho y te tengo presente por si necesitas ${topHabitual}.`
           : `Estamos armando los despachos de la zona y nos ponemos a la orden por si te incluimos con algún insumo esta semana.`,
         noteLine,
-        `Me confirmas por aquí o si prefieres puedes armar tu cotización sin compromiso alguno directamente en el catálogo: ${PUBLIC_BUSINESS_URL}`,
+        `Me confirmas por aquí o si prefieres puedes armar tu cotización sin compromiso alguno directamente en el catálogo: ${catalogUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -206,7 +218,7 @@ export function buildHumanFollowupMessage(params: {
           ? `Solo pasando a saludar y ponerme a la orden con ${topHabitual} o cualquier otro insumo que necesiten en ${client.business_name}.`
           : `Solo pasando a saludar y ponernos a la orden por si necesitan reponer insumos en ${client.business_name}.`,
         noteLine,
-        `Sin compromiso alguno: te dejo nuestro catálogo por si deseas hacer una cotización: ${PUBLIC_BUSINESS_URL}`,
+        `Sin compromiso alguno: te dejo nuestro catálogo por si deseas hacer una cotización: ${catalogUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -218,7 +230,10 @@ export function buildHumanFollowupMessage(params: {
  */
 export function buildHumanInvoiceFollowupMessage(params: {
   supplierName: string;
-  client: Pick<B2BClient, "business_name" | "contact_name">;
+  client: Pick<
+    B2BClient,
+    "business_name" | "contact_name" | "user_id" | "access_token"
+  >;
   pendingUsd: number;
   activeRate: number;
   rateLabel: string;
@@ -226,6 +241,7 @@ export function buildHumanInvoiceFollowupMessage(params: {
   isOverdue: boolean;
   maxDaysDelivered: number;
   variantIndex?: number;
+  origin?: string | null;
 }): string {
   const {
     supplierName,
@@ -237,7 +253,14 @@ export function buildHumanInvoiceFollowupMessage(params: {
     isOverdue,
     maxDaysDelivered,
     variantIndex = 0,
+    origin,
   } = params;
+
+  const accountUrl = resolveClientBusinessUrl({
+    origin,
+    client,
+    to: "cuenta",
+  });
 
   const variant = ((variantIndex % 5) + 5) % 5;
   const contact = client.contact_name?.trim();
@@ -262,7 +285,7 @@ export function buildHumanInvoiceFollowupMessage(params: {
         `Hola ${greetingName}, ¿cómo va todo? Te saluda el equipo de ${supplierName}.`,
         `Te escribo con cariño para recordarte el saldo pendiente de ${amountLine}:`,
         ordersSummary,
-        `Si deseas hacer un abono o cancelar el total hoy, nos avisas por aquí. También puedes ver el detalle completo en tu cuenta: ${PUBLIC_ACCOUNT_URL}`,
+        `Si deseas hacer un abono o cancelar el total hoy, nos avisas por aquí. También puedes ver el detalle completo en tu cuenta: ${accountUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -274,7 +297,7 @@ export function buildHumanInvoiceFollowupMessage(params: {
           ? `Estamos actualizando cuentas por cobrar de ${supplierName} y notamos un saldo vencido de ${amountLine}:`
           : `Estamos cerrando cuentas de la semana en ${supplierName} y te comparto tu estado actual por ${amountLine}:`,
         ordersSummary,
-        `¿Cómo te queda más cómodo para abonarlo o cuadrarlo? Puedes revisar los productos y abonos aquí: ${PUBLIC_ACCOUNT_URL}`,
+        `¿Cómo te queda más cómodo para abonarlo o cuadrarlo? Puedes revisar los productos y abonos aquí: ${accountUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -286,7 +309,7 @@ export function buildHumanInvoiceFollowupMessage(params: {
           ? `Ya pasaron ${maxDaysDelivered} días desde la entrega y quería coordinar contigo el pago o abono de tu saldo pendiente (${amountLine}):`
           : `Te paso por acá el resumen de tu saldo pendiente (${amountLine}) para que lo tengas a la mano:`,
         ordersSummary,
-        `Cualquier abono que realices nos pasas el comprobante por aquí y lo cargamos de una vez. Tu detalle siempre está en ${PUBLIC_ACCOUNT_URL}`,
+        `Cualquier abono que realices nos pasas el comprobante por aquí y lo cargamos de una vez. Tu detalle siempre está en ${accountUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -296,7 +319,7 @@ export function buildHumanInvoiceFollowupMessage(params: {
         `¿Qué tal ${greetingName}? Te saluda ${supplierName}.`,
         `Solo pasaba a dejarte el recordatorio amigable de tus notas pendientes por ${amountLine}:`,
         ordersSummary,
-        `Recuerda que puedes ir abonando por partes sin problema. Si ya realizaste algún pago me avisas para verificarlo; aquí ves el detalle: ${PUBLIC_ACCOUNT_URL}`,
+        `Recuerda que puedes ir abonando por partes sin problema. Si ya realizaste algún pago me avisas para verificarlo; aquí ves el detalle: ${accountUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -307,7 +330,7 @@ export function buildHumanInvoiceFollowupMessage(params: {
         `Hola ${shortName}, ¿cómo estás? Te escribimos de ${supplierName}.`,
         `Queríamos consultar cuándo tienes previsto pasar el pago o un abono a tu cuenta pendiente de ${amountLine}:`,
         ordersSummary,
-        `Quedamos atentos por aquí para apoyarte con lo que necesites. También puedes consultar tu historial en ${PUBLIC_ACCOUNT_URL}`,
+        `Quedamos atentos por aquí para apoyarte con lo que necesites. También puedes consultar tu historial en ${accountUrl}`,
       ]
         .filter(Boolean)
         .join("\n\n");

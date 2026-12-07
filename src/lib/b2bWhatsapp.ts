@@ -6,6 +6,35 @@ export interface B2BWhatsappChannel {
   phone: string;
 }
 
+export const DEFAULT_PUBLIC_APP_ORIGIN = "https://suscrito-omega.vercel.app";
+
+/**
+ * Resolves the best URL for a B2B client to access either the catalog (`/business`)
+ * or their account (`/business/cuenta`). When the client is not registered (`!user_id`)
+ * and has a magic `access_token`, returns their direct magic access link instead.
+ */
+export function resolveClientBusinessUrl(params: {
+  origin?: string | null;
+  client?: { user_id?: string | null; access_token?: string | null } | null;
+  to?: "catalog" | "cuenta";
+}): string {
+  const origin = (params.origin?.trim() || DEFAULT_PUBLIC_APP_ORIGIN).replace(
+    /\/+$/,
+    ""
+  );
+  const target = params.to === "cuenta" ? "cuenta" : "catalog";
+  const client = params.client;
+
+  if (client && !client.user_id && client.access_token) {
+    const base = `${origin}/business/acceso/${client.access_token}`;
+    return target === "cuenta" ? `${base}?to=cuenta` : base;
+  }
+
+  return target === "cuenta"
+    ? `${origin}/business/cuenta`
+    : `${origin}/business`;
+}
+
 /**
  * Normalizes a Venezuelan phone number to international digits (e.g. "584121234567").
  */
