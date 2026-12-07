@@ -1,4 +1,5 @@
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
+import { formatB2BOrderNumber } from "@/types/business";
 
 export interface B2BWhatsappChannel {
   label: string;
@@ -78,7 +79,7 @@ export function buildB2BQuoteWhatsappText(params: {
 
   return [
     `Hola ${businessName}, te saluda ${supplierName}.`,
-    `Ya confirmamos los precios de tu Presupuesto #${orderNumber}:`,
+    `Ya confirmamos los precios de tu Presupuesto ${formatB2BOrderNumber(orderNumber)}:`,
     ...lines,
     "",
     ...(includesIva

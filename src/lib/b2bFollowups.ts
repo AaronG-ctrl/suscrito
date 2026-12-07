@@ -2,6 +2,7 @@ import type { PanelOrderRow } from "@/components/business/BusinessPanelClient";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_BUSINESS_TYPE_SHORT_LABELS,
+  formatB2BOrderNumber,
   isB2BOrderBillable,
   isProductVisibleForBusinessType,
   normalizeB2BBusinessType,
@@ -258,7 +259,7 @@ export function buildHumanInvoiceFollowupMessage(params: {
     .slice(0, 3)
     .map((o) => {
       const bal = roundMoney(Number(o.total_usd) - Number(o.paid_usd));
-      return `• Pedido #${o.order_number}: ${formatUsd(bal)}`;
+      return `• Pedido ${formatB2BOrderNumber(o.order_number)}: ${formatUsd(bal)}`;
     })
     .join("\n");
 

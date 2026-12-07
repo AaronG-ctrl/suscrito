@@ -20,6 +20,7 @@ import {
 } from "@/lib/b2bRates";
 import { buildB2BQuoteWhatsappText, buildB2BWhatsappUrl } from "@/lib/b2bWhatsapp";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
+import { formatB2BOrderNumber } from "@/types/business";
 
 interface QuoteDraftLine {
   itemId: string;
@@ -295,7 +296,7 @@ export function BusinessQuoteEditorSheet({
       title={
         savedSummary
           ? `Presupuesto #${savedSummary.orderNumber} enviado`
-          : `Cotizar Pedido #${order?.order_number ?? ""}`
+          : `Cotizar Pedido ${formatB2BOrderNumber(order?.order_number)}`
       }
       subtitle={
         order?.client?.business_name
