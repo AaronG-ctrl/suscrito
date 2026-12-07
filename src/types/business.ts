@@ -102,6 +102,14 @@ export function isProductVisibleForBusinessType(
 
 export type B2BMemberRole = "owner" | "manager" | "driver";
 
+export function formatB2BOrderNumber(
+  orderNumber: number | null | undefined
+): string {
+  const num = Number(orderNumber);
+  if (!Number.isFinite(num) || num <= 0) return "";
+  return `#${String(Math.trunc(num)).padStart(3, "0")}`;
+}
+
 export type B2BDeliveryStatus =
   | "POR_COTIZAR"
   | "COTIZADO"

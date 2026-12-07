@@ -33,6 +33,7 @@ import {
   B2B_PAYMENT_METHOD_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
+  formatB2BOrderNumber,
   isB2BOrderBillable,
   normalizeB2BBusinessType,
   type B2BClientPayment,
@@ -198,7 +199,7 @@ export default async function BusinessAccountPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-extrabold text-ocean dark:text-slate-100">
-                Pedido #{order.order_number}
+                Pedido {formatB2BOrderNumber(order.order_number)}
               </span>
               <span className="text-xs text-secondary">
                 · {formatShortDate(order.created_at)}

@@ -33,6 +33,7 @@ import { buildB2BQuoteWhatsappText } from "@/lib/b2bWhatsapp";
 import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_DELIVERY_STATUS_META,
+  formatB2BOrderNumber,
   B2B_PAYMENT_METHOD_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
@@ -133,7 +134,7 @@ export function BusinessOrdersTab({
 
       const itemsHay = o.items.map((item) => item.product_name).join(" ");
       const hay = normalizeText(
-        `#${o.order_number} ${o.order_number} ${o.client?.business_name ?? ""} ${o.client?.phone ?? ""} ${itemsHay}`
+        `${formatB2BOrderNumber(o.order_number)} #${o.order_number} ${o.order_number} ${o.client?.business_name ?? ""} ${o.client?.phone ?? ""} ${itemsHay}`
       );
       return hay.includes(q);
     });
@@ -374,11 +375,11 @@ export function BusinessOrdersTab({
                 : isToQuote
                 ? buildClientWhatsappUrl(
                     order.client?.phone,
-                    `Hola ${order.client?.business_name ?? ""}, recibimos tu solicitud de presupuesto #${order.order_number} en ${supplier.name}. En breve te confirmamos los precios.`
+                    `Hola ${order.client?.business_name ?? ""}, recibimos tu solicitud de presupuesto ${formatB2BOrderNumber(order.order_number)} en ${supplier.name}. En breve te confirmamos los precios.`
                   )
                 : buildClientWhatsappUrl(
                     order.client?.phone,
-                    `Hola ${order.client?.business_name ?? ""}, te escribimos de ${supplier.name} sobre tu Pedido #${order.order_number}. Total: ${formatUsd(order.total_usd)} · Abonado: ${formatUsd(order.paid_usd)} · Saldo pendiente: ${formatUsd(balanceUsd)}.`
+                    `Hola ${order.client?.business_name ?? ""}, te escribimos de ${supplier.name} sobre tu Pedido ${formatB2BOrderNumber(order.order_number)}. Total: ${formatUsd(order.total_usd)} · Abonado: ${formatUsd(order.paid_usd)} · Saldo pendiente: ${formatUsd(balanceUsd)}.`
                   );
 
               return (
@@ -397,7 +398,7 @@ export function BusinessOrdersTab({
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-extrabold text-ocean dark:text-slate-100">
-                          #{order.order_number} ·{" "}
+                          {formatB2BOrderNumber(order.order_number)} ·{" "}
                           {order.client?.business_name ?? "Comercio"}
                         </span>
                         <span className="text-xs text-secondary">
@@ -628,7 +629,7 @@ export function BusinessOrdersTab({
         onClose={() => setPaymentOrder(null)}
         title={
           paymentOrder
-            ? `Registrar abono · Pedido #${paymentOrder.order_number}`
+            ? `Registrar abono · Pedido ${formatB2BOrderNumber(paymentOrder.order_number)}`
             : "Registrar abono"
         }
         subtitle={paymentOrder?.client?.business_name ?? undefined}
