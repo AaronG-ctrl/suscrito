@@ -43,13 +43,21 @@ export function WelcomeFlow({
     let cancelled = false;
 
     async function redirectToHome() {
+      const startedAt = Date.now();
       try {
         const res = await fetch("/api/auth/home", { cache: "no-store" });
         if (!res.ok) throw new Error("Failed to resolve home path");
         const data = (await res.json()) as { path?: string | null };
         if (!cancelled && data.path) {
           setIsBusinessMode(data.path.startsWith("/business"));
-          router.replace(data.path);
+          const minDelay = redirectDelayMs > 0 ? redirectDelayMs : 1650;
+          const remaining = Math.max(0, minDelay - (Date.now() - startedAt));
+          if (remaining > 0) {
+            await new Promise((resolve) => window.setTimeout(resolve, remaining));
+          }
+          if (!cancelled) {
+            router.replace(data.path);
+          }
           return;
         }
       } catch {

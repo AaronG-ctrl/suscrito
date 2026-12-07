@@ -38,7 +38,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         autoRedirect
         isBusiness={isBusiness}
         initialRedirectPath={targetTo}
-        redirectDelayMs={1150}
+        redirectDelayMs={1850}
       />
     );
   }
@@ -72,6 +72,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       autoRedirect={autoRedirect}
       isBusiness={isBusiness}
       initialRedirectPath={initialRedirectPath}
+      redirectDelayMs={autoRedirect ? 1650 : 0}
     />
   );
 }
