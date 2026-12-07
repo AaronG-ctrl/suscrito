@@ -20,8 +20,7 @@ import {
 import {
   createB2BClientAction,
   regenerateB2BClientMagicTokenAction,
-  updateB2BClientBusinessTypeAction,
-  updateB2BClientRateAction,
+  updateB2BClientProfileAction,
 } from "@/app/business/panel/actions";
 import type { B2BPinTarget } from "@/components/business/BusinessGpsDispatch";
 import { BusinessRateSelector } from "@/components/business/BusinessRateSelector";
@@ -114,16 +113,16 @@ export function BusinessClientsTab({
     orderId?: string | null;
   } | null>(null);
 
-  const [updatingClientTypeId, setUpdatingClientTypeId] = useState<string | null>(
-    null
-  );
-  const [updatingClientRateId, setUpdatingClientRateId] = useState<string | null>(
-    null
-  );
   const [configClientId, setConfigClientId] = useState<string | null>(null);
+  const [configName, setConfigName] = useState("");
+  const [configContact, setConfigContact] = useState("");
+  const [configPhone, setConfigPhone] = useState("");
+  const [configAddress, setConfigAddress] = useState("");
+  const [configType, setConfigType] = useState<B2BBusinessType>("general");
   const [configRateType, setConfigRateType] = useState<B2BRateType>("USD");
   const [configCustomRate, setConfigCustomRate] = useState("");
-  const [configRateError, setConfigRateError] = useState<string | null>(null);
+  const [configSaving, setConfigSaving] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [regeneratingTokenId, setRegeneratingTokenId] = useState<string | null>(
@@ -237,59 +236,64 @@ export function BusinessClientsTab({
     router.refresh();
   }
 
-  async function handleClientTypeChange(
-    clientId: string,
-    nextType: B2BBusinessType
-  ) {
-    setUpdatingClientTypeId(clientId);
-    await updateB2BClientBusinessTypeAction({
-      supplierId: supplier.id,
-      clientId,
-      businessType: nextType,
-    });
-    setUpdatingClientTypeId(null);
-    router.refresh();
-  }
-
-  async function handleClientRateChange(
-    clientId: string,
-    nextRate: B2BRateType,
-    customRateBs?: number | null
-  ) {
-    setConfigRateError(null);
-    setUpdatingClientRateId(clientId);
-    const res = await updateB2BClientRateAction({
-      supplierId: supplier.id,
-      clientId,
-      preferredRateType: nextRate,
-      customRateBs,
-    });
-    setUpdatingClientRateId(null);
-    if (!res.ok) {
-      setConfigRateError(res.error || "No se pudo guardar la tasa del comercio.");
-      return;
-    }
-    router.refresh();
-  }
-
   function openClientConfig(client: B2BClient) {
     setConfigClientId(client.id);
+    setConfigName(client.business_name);
+    setConfigContact(client.contact_name ?? "");
+    setConfigPhone(client.phone ?? "");
+    setConfigAddress(stripGpsFromAddress(client.address));
+    setConfigType(normalizeB2BBusinessType(client.business_type));
     setConfigRateType(normalizeB2BRateType(client.preferred_rate_type));
     setConfigCustomRate(
       client.custom_rate_bs ? String(client.custom_rate_bs) : ""
     );
-    setConfigRateError(null);
+    setConfigError(null);
   }
 
-  async function handleSaveConfigCustomRate(e: React.FormEvent) {
+  async function handleSaveClientConfig(e: React.FormEvent) {
     e.preventDefault();
-    if (!configClient) return;
-    const parsed = Number(configCustomRate);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setConfigRateError("Ingresa una tasa personalizada válida mayor a 0.");
+    if (!configClient || configSaving) return;
+
+    setConfigError(null);
+    const parsedCustom = Number(configCustomRate);
+    if (
+      configRateType === "CUSTOM" &&
+      (!Number.isFinite(parsedCustom) || parsedCustom <= 0)
+    ) {
+      setConfigError("Ingresa una tasa personalizada válida mayor a 0.");
       return;
     }
-    await handleClientRateChange(configClient.id, "CUSTOM", parsed);
+
+    const cleanAddress = configAddress.trim();
+    const existingGpsTag =
+      configClient.address?.match(/\s*\[GPS:[^\]]+\]/)?.[0] ?? "";
+    const finalAddress = cleanAddress
+      ? `${cleanAddress}${existingGpsTag}`
+      : existingGpsTag
+      ? existingGpsTag.trim()
+      : null;
+
+    setConfigSaving(true);
+    const res = await updateB2BClientProfileAction({
+      supplierId: supplier.id,
+      clientId: configClient.id,
+      businessName: configName,
+      contactName: configContact,
+      phone: configPhone,
+      address: finalAddress,
+      businessType: configType,
+      preferredRateType: configRateType,
+      customRateBs: configRateType === "CUSTOM" ? parsedCustom : null,
+    });
+    setConfigSaving(false);
+
+    if (!res.ok) {
+      setConfigError(res.error || "No se pudieron guardar los cambios.");
+      return;
+    }
+
+    setConfigClientId(null);
+    router.refresh();
   }
 
   const selectedClient = useMemo(
@@ -478,11 +482,15 @@ export function BusinessClientsTab({
               const activeFollowup = followupsByClientId.get(client.id);
 
               return (
-                <Card key={client.id} padding="sm" className="space-y-2.5">
+                <Card
+                  key={client.id}
+                  padding="sm"
+                  className="space-y-2.5 transition-colors hover:border-mint/60 hover:bg-slate-50/70 dark:hover:border-mint/50 dark:hover:bg-slate-800/40"
+                >
                   <button
                     type="button"
                     onClick={() => setSelectedClientId(client.id)}
-                    className="flex w-full items-start justify-between gap-3 text-left transition-opacity hover:opacity-85"
+                    className="group flex w-full items-start justify-between gap-3 text-left"
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -529,7 +537,7 @@ export function BusinessClientsTab({
                           {formatUsd(pending)}
                         </p>
                       </div>
-                      <ChevronRight className="h-4 w-4 text-secondary" />
+                      <ChevronRight className="h-4 w-4 text-secondary transition-transform group-hover:translate-x-0.5 group-hover:text-ocean dark:group-hover:text-slate-100" />
                     </div>
                   </button>
 
@@ -745,70 +753,145 @@ export function BusinessClientsTab({
               configAccessUrl,
               supplier.name
             );
-            const activeFollowup = followupsByClientId.get(configClient.id);
 
             return (
               <div className="space-y-4">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="config-client-type"
-                    className="block text-xs font-bold text-ocean dark:text-slate-100"
-                  >
-                    Tipo de comercio (catálogo recomendado)
-                  </label>
-                  <select
-                    id="config-client-type"
-                    disabled={updatingClientTypeId === configClient.id}
-                    value={normalizeB2BBusinessType(configClient.business_type)}
-                    onChange={(e) =>
-                      handleClientTypeChange(
-                        configClient.id,
-                        normalizeB2BBusinessType(e.target.value)
-                      )
-                    }
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean focus:border-mint focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  >
-                    {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-2">
-                  <label
-                    htmlFor="config-client-rate"
-                    className="block text-xs font-bold text-ocean dark:text-slate-100"
-                  >
-                    Tasa de cambio asignada
-                  </label>
-                  <select
-                    id="config-client-rate"
-                    disabled={updatingClientRateId === configClient.id}
-                    value={configRateType}
-                    onChange={(e) => {
-                      const nextRate = normalizeB2BRateType(e.target.value);
-                      setConfigRateType(nextRate);
-                      setConfigRateError(null);
-                      if (nextRate !== "CUSTOM") {
-                        void handleClientRateChange(configClient.id, nextRate);
-                      }
-                    }}
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean focus:border-mint focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                  >
-                    {B2B_RATE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  {configRateType === "CUSTOM" && (
-                    <form
-                      onSubmit={handleSaveConfigCustomRate}
-                      className="flex items-center gap-2"
+                <form onSubmit={handleSaveClientConfig} className="space-y-3">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="config-client-name"
+                      className="block text-xs font-bold text-ocean dark:text-slate-100"
                     >
+                      Nombre del comercio
+                    </label>
+                    <input
+                      id="config-client-name"
+                      type="text"
+                      required
+                      value={configName}
+                      onChange={(e) => setConfigName(e.target.value)}
+                      placeholder="Nombre del comercio"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="config-client-contact"
+                        className="block text-xs font-bold text-ocean dark:text-slate-100"
+                      >
+                        Nombre del contacto
+                      </label>
+                      <input
+                        id="config-client-contact"
+                        type="text"
+                        value={configContact}
+                        onChange={(e) => setConfigContact(e.target.value)}
+                        placeholder="Ej. María Pérez"
+                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="config-client-phone"
+                        className="block text-xs font-bold text-ocean dark:text-slate-100"
+                      >
+                        Teléfono
+                      </label>
+                      <input
+                        id="config-client-phone"
+                        type="tel"
+                        value={configPhone}
+                        onChange={(e) => setConfigPhone(e.target.value)}
+                        placeholder="0412-0000000"
+                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="config-client-address"
+                      className="block text-xs font-bold text-ocean dark:text-slate-100"
+                    >
+                      Dirección
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="config-client-address"
+                        type="text"
+                        value={configAddress}
+                        onChange={(e) => setConfigAddress(e.target.value)}
+                        placeholder="Escribe la dirección o fija el pin GPS"
+                        className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target: B2BPinTarget = {
+                            clientId: configClient.id,
+                            clientName: configName.trim() || configClient.business_name,
+                            initialAddress: configAddress.trim() || (configClient.address ?? ""),
+                          };
+                          setConfigClientId(null);
+                          onOpenPin(target);
+                        }}
+                        className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <MapPin className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                        <span>Fijar pin GPS</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="config-client-type"
+                      className="block text-xs font-bold text-ocean dark:text-slate-100"
+                    >
+                      Tipo de comercio (catálogo recomendado)
+                    </label>
+                    <select
+                      id="config-client-type"
+                      value={configType}
+                      onChange={(e) =>
+                        setConfigType(normalizeB2BBusinessType(e.target.value))
+                      }
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      {B2B_BUSINESS_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="config-client-rate"
+                      className="block text-xs font-bold text-ocean dark:text-slate-100"
+                    >
+                      Tasa de cambio asignada
+                    </label>
+                    <select
+                      id="config-client-rate"
+                      value={configRateType}
+                      onChange={(e) => {
+                        setConfigRateType(normalizeB2BRateType(e.target.value));
+                        setConfigError(null);
+                      }}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      {B2B_RATE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    {configRateType === "CUSTOM" && (
                       <input
                         type="number"
                         step="0.01"
@@ -816,158 +899,95 @@ export function BusinessClientsTab({
                         required
                         value={configCustomRate}
                         onChange={(e) => setConfigCustomRate(e.target.value)}
-                        placeholder="Ej. 52.50 Bs/$"
+                        placeholder="Tasa personalizada en Bs (Ej. 52.50)"
                         aria-label="Tasa personalizada en Bs"
-                        className="h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs text-ocean focus:border-mint focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                       />
-                      <Button
-                        type="submit"
-                        variant="primary"
-                        size="sm"
-                        disabled={updatingClientRateId === configClient.id}
-                      >
-                        {updatingClientRateId === configClient.id
-                          ? "Guardando..."
-                          : "Guardar"}
-                      </Button>
-                    </form>
-                  )}
+                    )}
+                  </div>
 
-                  {configRateError && (
+                  {configError && (
                     <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                      {configRateError}
+                      {configError}
                     </p>
                   )}
-                </div>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    fullWidth
+                    disabled={configSaving}
+                  >
+                    {configSaving ? "Guardando..." : "Guardar cambios"}
+                  </Button>
+                </form>
 
                 <div className="space-y-2 border-t border-slate-200/70 pt-3 dark:border-slate-800">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-secondary">
-                    Acciones del comercio
-                  </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        const targetId = configClient.id;
-                        setConfigClientId(null);
-                        onOpenReminders(targetId);
-                      }}
+                      onClick={() =>
+                        handleCopyRegisterLink(
+                          configClient.id,
+                          configAccessUrl
+                        )
+                      }
                       className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
                     >
-                      <CalendarClock className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-                      <span>
-                        {activeFollowup?.active
-                          ? `Seguimiento ${formatFollowupFrequencyShort(activeFollowup.frequency_days)}`
-                          : "Seguimiento WA"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target: B2BPinTarget = {
-                          clientId: configClient.id,
-                          clientName: configClient.business_name,
-                          initialAddress: configClient.address ?? "",
-                        };
-                        setConfigClientId(null);
-                        onOpenPin(target);
-                      }}
-                      className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-                    >
-                      <MapPin className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-                      <span>Fijar pin GPS</span>
-                    </button>
-                  </div>
-
-                  <div className="space-y-2 pt-1">
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopyRegisterLink(
-                            configClient.id,
-                            configAccessUrl
-                          )
-                        }
-                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-                      >
-                        {copiedKey === configClient.id ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
-                            <span>Enlace copiado</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5 text-secondary" />
-                            <span>Copiar enlace</span>
-                          </>
-                        )}
-                      </button>
-
-                      {configInviteWaUrl ? (
-                        <a
-                          href={configInviteWaUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-mint px-3 text-xs font-bold text-ink hover:bg-mint-hover"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" />
-                          <span>Enviar enlace</span>
-                        </a>
+                      {copiedKey === configClient.id ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>Enlace copiado</span>
+                        </>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={regeneratingTokenId === configClient.id}
-                          onClick={async () => {
-                            setRegeneratingTokenId(configClient.id);
-                            await regenerateB2BClientMagicTokenAction({
-                              supplierId: supplier.id,
-                              clientId: configClient.id,
-                            });
-                            setRegeneratingTokenId(null);
-                            router.refresh();
-                          }}
-                          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ocean hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-                        >
-                          <RefreshCw
-                            className={`h-3.5 w-3.5 text-secondary ${
-                              regeneratingTokenId === configClient.id
-                                ? "animate-spin"
-                                : ""
-                            }`}
-                          />
-                          <span>Regenerar enlace</span>
-                        </button>
+                        <>
+                          <Copy className="h-3.5 w-3.5 text-secondary" />
+                          <span>Copiar enlace</span>
+                        </>
                       )}
-                    </div>
+                    </button>
 
-                    {configInviteWaUrl && (
-                      <button
-                        type="button"
-                        disabled={regeneratingTokenId === configClient.id}
-                        onClick={async () => {
-                          setRegeneratingTokenId(configClient.id);
-                          await regenerateB2BClientMagicTokenAction({
-                            supplierId: supplier.id,
-                            clientId: configClient.id,
-                          });
-                          setRegeneratingTokenId(null);
-                          router.refresh();
-                        }}
-                        className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-medium text-secondary hover:bg-slate-100 hover:text-ocean disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                    {configInviteWaUrl ? (
+                      <a
+                        href={configInviteWaUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-mint px-3 text-xs font-bold text-ink hover:bg-mint-hover"
                       >
-                        <RefreshCw
-                          className={`h-3 w-3 ${
-                            regeneratingTokenId === configClient.id
-                              ? "animate-spin"
-                              : ""
-                          }`}
-                        />
-                        <span>Regenerar enlace (revoca el anterior)</span>
-                      </button>
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        <span>Enviar enlace</span>
+                      </a>
+                    ) : (
+                      <span className="inline-flex h-10 items-center justify-center rounded-xl border border-dashed border-slate-200 px-3 text-[11px] text-secondary dark:border-slate-700">
+                        Sin teléfono
+                      </span>
                     )}
                   </div>
+
+                  <button
+                    type="button"
+                    disabled={regeneratingTokenId === configClient.id}
+                    onClick={async () => {
+                      setRegeneratingTokenId(configClient.id);
+                      await regenerateB2BClientMagicTokenAction({
+                        supplierId: supplier.id,
+                        clientId: configClient.id,
+                      });
+                      setRegeneratingTokenId(null);
+                      router.refresh();
+                    }}
+                    className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[11px] font-medium text-secondary hover:bg-slate-100 hover:text-ocean disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${
+                        regeneratingTokenId === configClient.id
+                          ? "animate-spin"
+                          : ""
+                      }`}
+                    />
+                    <span>Regenerar enlace (revoca el anterior)</span>
+                  </button>
                 </div>
               </div>
             );
