@@ -279,11 +279,37 @@ export default async function BusinessPanelPage() {
     }, 0)
   );
 
-  const monthPurchasesUsd = roundMoney(
+  const linkedPurchaseCostByOrderId = new Map<string, number>();
+  for (const p of purchases) {
+    if (!p.order_id) continue;
+    linkedPurchaseCostByOrderId.set(
+      p.order_id,
+      roundMoney((linkedPurchaseCostByOrderId.get(p.order_id) ?? 0) + Number(p.total_usd || 0))
+    );
+  }
+
+  const itemCostByOrderId = new Map<string, number>();
+  for (const ic of itemCosts) {
+    itemCostByOrderId.set(
+      ic.order_id,
+      roundMoney((itemCostByOrderId.get(ic.order_id) ?? 0) + Number(ic.line_cost_usd || 0))
+    );
+  }
+
+  const monthLinkedCostUsd = roundMoney(
+    monthOrders.reduce((acc, o) => {
+      const linked = linkedPurchaseCostByOrderId.get(o.id);
+      if (linked !== undefined) return acc + linked;
+      return acc + (itemCostByOrderId.get(o.id) ?? 0);
+    }, 0)
+  );
+
+  const monthGeneralPurchasesUsd = roundMoney(
     purchases
-      .filter((p) => p.purchased_at >= monthStartIso)
+      .filter((p) => !p.order_id && p.purchased_at >= monthStartIso)
       .reduce((acc, p) => acc + Number(p.total_usd || 0), 0)
   );
+
   const monthExpensesUsd = roundMoney(
     expenses
       .filter((e) => e.incurred_at >= monthStartIso)
@@ -294,7 +320,7 @@ export default async function BusinessPanelPage() {
     receivableUsd,
     payableWholesalersUsd,
     monthEstimatedProfitUsd: roundMoney(
-      monthSalesUsd - monthPurchasesUsd - monthExpensesUsd
+      monthSalesUsd - monthLinkedCostUsd - monthGeneralPurchasesUsd - monthExpensesUsd
     ),
     realFreeCashUsd: roundMoney(collectedTotalUsd - payableWholesalersUsd),
     activeOrdersCount: activeOrders.length,

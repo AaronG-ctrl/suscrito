@@ -7,6 +7,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed & Added
+- **Historial de abonos, feed de movimientos y enlace de compras a mayoristas (`feat/b2b-abonos-feed-mayoristas`):**
+  - Agregada la pestaña `Abonos (N)` en `BusinessClientDetailView.tsx` para ver el historial de abonos dentro de cada comercio.
+  - Agregado el feed **Movimientos recientes** en `BusinessSummaryTab.tsx` (filtros `Todos`, `Facturas`, `Abonos`, `Mayoristas`) con facturas agregadas, abonos recibidos, facturas pagadas, compras a mayoristas y pagos a mayoristas.
+  - Agregado selector opcional **Enlazar a factura / pedido** en `BusinessFinancesTab.tsx` al registrar compras a mayoristas y actualizado el cálculo de **Ganancia mes** en `src/app/business/panel/page.tsx` para reflejar costos reales enlazados.
 - **QR de Pago Móvil en `/cliente/pagar/[id]` (`feat/pago-movil-qr`):**
   - Agregado el QR recortado (`public/images/pago-movil-qr.png`) en la pestaña `Pago Móvil (Bs.)` de `PaymentCheckoutClient.tsx`.
 - **Desglose desplegable en `/cliente/pagar/[id]` (`feat/pagar-breakdown-dropdown`):**

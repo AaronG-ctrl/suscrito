@@ -28,6 +28,7 @@ import { formatBs, formatUsd, roundMoney, usdToBs } from "@/lib/pricing";
 import {
   B2B_EXPENSE_CATEGORY_LABELS,
   B2B_PAYMENT_METHOD_LABELS,
+  formatB2BOrderNumber,
   isB2BOrderBillable,
   type B2BExpense,
   type B2BExpenseCategory,
@@ -119,6 +120,7 @@ export function BusinessFinancesTab({
   // Modal: Nueva compra en mayorista
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [pWholesalerId, setPWholesalerId] = useState("");
+  const [pOrderId, setPOrderId] = useState("");
   const [pTotalUsd, setPTotalUsd] = useState("");
   const [pRef, setPRef] = useState("");
   const [pDueDate, setPDueDate] = useState("");
@@ -385,6 +387,7 @@ export function BusinessFinancesTab({
     const res = await recordB2BWholesalerPurchaseAction({
       supplierId,
       wholesalerId: pWholesalerId,
+      orderId: pOrderId || null,
       referenceCode: pRef,
       totalUsd: Number(pTotalUsd),
       dueDate: pDueDate,
@@ -398,6 +401,7 @@ export function BusinessFinancesTab({
     }
 
     setPurchaseOpen(false);
+    setPOrderId("");
     router.refresh();
   }
 
@@ -972,6 +976,29 @@ export function BusinessFinancesTab({
             ))}
           </select>
 
+          <div>
+            <label className="mb-1 block text-[11px] text-secondary">
+              Enlazar a factura / pedido (opcional)
+            </label>
+            <select
+              value={pOrderId}
+              onChange={(e) => setPOrderId(e.target.value)}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <option value="">Compra general (sin enlazar a factura)</option>
+              {orders
+                .filter(isB2BOrderBillable)
+                .sort((a, b) => b.order_number - a.order_number)
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    #{formatB2BOrderNumber(o.order_number)} ·{" "}
+                    {o.client?.business_name ?? "Comercio"} ·{" "}
+                    {formatUsd(o.total_usd)}
+                  </option>
+                ))}
+            </select>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <input
               type="number"
@@ -1043,6 +1070,29 @@ export function BusinessFinancesTab({
               </option>
             ))}
           </select>
+
+          <div>
+            <label className="mb-1 block text-[11px] text-secondary">
+              Enlazar a factura / pedido (opcional)
+            </label>
+            <select
+              value={pOrderId}
+              onChange={(e) => setPOrderId(e.target.value)}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            >
+              <option value="">Compra general (sin enlazar a factura)</option>
+              {orders
+                .filter(isB2BOrderBillable)
+                .sort((a, b) => b.order_number - a.order_number)
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    #{formatB2BOrderNumber(o.order_number)} ·{" "}
+                    {o.client?.business_name ?? "Comercio"} ·{" "}
+                    {formatUsd(o.total_usd)}
+                  </option>
+                ))}
+            </select>
+          </div>
 
           <select
             value={wpPurchaseId}

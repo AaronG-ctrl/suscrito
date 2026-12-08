@@ -22,9 +22,10 @@ import {
   resolveClientBusinessUrl,
 } from "@/lib/b2bWhatsapp";
 import { stripGpsFromAddress } from "@/lib/geo";
-import { formatUsd, roundMoney } from "@/lib/pricing";
+import { formatBs, formatUsd, roundMoney } from "@/lib/pricing";
 import {
   B2B_BUSINESS_TYPE_SHORT_LABELS,
+  B2B_PAYMENT_METHOD_LABELS,
   B2B_PAYMENT_MODALITY_LABELS,
   B2B_PAYMENT_STATUS_META,
   formatB2BOrderNumber,
@@ -44,7 +45,7 @@ import {
   type PanelOrderRow,
 } from "./panelShared";
 
-type ClientInvoiceFilter = "TODAS" | "POR_COBRAR" | "PAGADAS";
+type ClientInvoiceFilter = "TODAS" | "POR_COBRAR" | "PAGADAS" | "ABONOS";
 
 interface BusinessClientDetailViewProps {
   supplier: B2BSupplier;
@@ -101,6 +102,20 @@ export function BusinessClientDetailView({
 
   const sortedOrders = useMemo(() => {
     return [...clientOrders].sort((a, b) => a.order_number - b.order_number);
+  }, [clientOrders]);
+
+  const clientPayments = useMemo(() => {
+    return clientOrders
+      .flatMap((o) =>
+        (o.payments ?? []).map((p) => ({
+          ...p,
+          order_number: o.order_number,
+        }))
+      )
+      .sort(
+        (a, b) =>
+          new Date(b.paid_at).getTime() - new Date(a.paid_at).getTime()
+      );
   }, [clientOrders]);
 
   const filteredOrders = useMemo(() => {
@@ -267,6 +282,7 @@ export function BusinessClientDetailView({
             { id: "TODAS", label: `Todas (${sortedOrders.length})` },
             { id: "POR_COBRAR", label: "Por cobrar" },
             { id: "PAGADAS", label: "Pagadas" },
+            { id: "ABONOS", label: `Abonos (${clientPayments.length})` },
           ] as Array<{ id: ClientInvoiceFilter; label: string }>
         ).map((tab) => (
           <button
@@ -286,7 +302,46 @@ export function BusinessClientDetailView({
         ))}
       </div>
 
-      {filteredOrders.length === 0 ? (
+      {filter === "ABONOS" ? (
+        clientPayments.length === 0 ? (
+          <Card padding="md" className="text-center text-xs text-secondary">
+            No hay abonos registrados para {client.business_name}.
+          </Card>
+        ) : (
+          <div className="space-y-2">
+            {clientPayments.map((p) => (
+              <Card key={p.id} padding="sm" className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ocean dark:text-slate-100">
+                      Abono a factura #{formatB2BOrderNumber(p.order_number)}
+                    </p>
+                    <p className="text-[11px] text-secondary">
+                      {formatDateShort(p.paid_at)} ·{" "}
+                      {B2B_PAYMENT_METHOD_LABELS[p.payment_method] ??
+                        p.payment_method}
+                      {p.reference ? ` · Ref: ${p.reference}` : ""}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="price text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+                      +{formatUsd(p.amount_usd)}
+                    </p>
+                    {Number(p.amount_bs) > 0 && (
+                      <p className="text-[10px] text-secondary">
+                        {formatBs(Number(p.amount_bs))}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {p.notes && (
+                  <p className="text-[11px] text-secondary">{p.notes}</p>
+                )}
+              </Card>
+            ))}
+          </div>
+        )
+      ) : filteredOrders.length === 0 ? (
         <Card padding="md" className="text-center text-xs text-secondary">
           No hay facturas en este filtro para {client.business_name}.
         </Card>

@@ -388,7 +388,15 @@ export function BusinessPanelClient({
         />
       )}
 
-      {activeTab === "resumen" && <BusinessSummaryTab kpis={kpis} />}
+      {activeTab === "resumen" && (
+        <BusinessSummaryTab
+          kpis={kpis}
+          orders={orders}
+          wholesalers={wholesalers}
+          purchases={purchases}
+          wholesalerPayments={wholesalerPayments}
+        />
+      )}
 
       <BusinessCreateOrderSheet
         open={createOrderOpen}

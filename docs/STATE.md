@@ -130,6 +130,10 @@
   - Simplificado el resumen de [`PaymentCheckoutClient.tsx`](../../src/components/cliente/PaymentCheckoutClient.tsx) para mostrar por defecto solo el **Total a pagar** (USD y Bs.) con botón desplegable `Ver desglose` / `Ocultar desglose` de 2 ítems (`Botellones 20 L` y `Llevarlos hasta tu puerta`).
 - **QR de Pago Móvil en `/cliente/pagar/[id]` (`feat/pago-movil-qr`):**
   - Agregada la imagen recortada del QR (`public/images/pago-movil-qr.png`) dentro de la pestaña `Pago Móvil (Bs.)` en [`PaymentCheckoutClient.tsx`](../../src/components/cliente/PaymentCheckoutClient.tsx).
+- **Historial de abonos por comercio, feed de movimientos en Resumen y enlace de compras a mayoristas (`feat/b2b-abonos-feed-mayoristas`):**
+  - Agregada la pestaña `Abonos (N)` dentro de [`BusinessClientDetailView.tsx`](../../src/components/business/panel/BusinessClientDetailView.tsx) para consultar el historial cronológico de abonos de cada comercio.
+  - Agregado el feed **Movimientos recientes** en [`BusinessSummaryTab.tsx`](../../src/components/business/panel/BusinessSummaryTab.tsx) (con filtros `Todos`, `Facturas`, `Abonos`, `Mayoristas`) unificando facturas agregadas, abonos recibidos, facturas pagadas, compras a mayoristas y pagos a mayoristas.
+  - Habilitado el selector opcional **Enlazar a factura / pedido** en [`BusinessFinancesTab.tsx`](../../src/components/business/BusinessFinancesTab.tsx) al registrar compras a mayoristas, y actualizado el cálculo de **Ganancia mes** en [`src/app/business/panel/page.tsx`](../../src/app/business/panel/page.tsx) para usar costos reales enlazados por factura.
 
 ---
 
