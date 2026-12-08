@@ -1,6 +1,6 @@
 # Estado actual del proyecto (Suscrito)
 
-> **Última actualización:** 2026-12-07  
+> **Última actualización:** 2026-12-08  
 > **Versión estable:** `v1.0.0` (rama `main`, tag `v1.0.0`)  
 > **Producción en vivo:** https://suscrito-omega.vercel.app (Suscrito Hogar `v1.0.0` + Suscrito Business completo: Sesiones 1–9 + persistencia de sesión)  
 > **Supabase:** `tqtoukpnlgztcttrxcsh` (22 tablas en `public`: 9 Hogar + 13 `b2b_*`, todas con RLS activo)

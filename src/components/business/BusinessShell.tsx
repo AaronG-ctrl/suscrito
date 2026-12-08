@@ -163,15 +163,17 @@ export function BusinessShell({
           </Link>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <Link
-              href={`/?switch=hogar&to=${encodeURIComponent(hogarHref)}`}
-              title="Cambiar a Suscrito Hogar"
-              aria-label="Cambiar a Suscrito Hogar"
-              className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-ocean transition-colors hover:border-mint/60 hover:bg-mint/10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-mint/50"
-            >
-              <Droplet className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
-              <span className="hidden sm:inline">Hogar</span>
-            </Link>
+            {isAdmin && (
+              <Link
+                href={`/?switch=hogar&to=${encodeURIComponent(hogarHref)}`}
+                title="Cambiar a Suscrito Hogar"
+                aria-label="Cambiar a Suscrito Hogar"
+                className="touch-manipulation inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-ocean transition-colors hover:border-mint/60 hover:bg-mint/10 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-mint/50"
+              >
+                <Droplet className="h-3.5 w-3.5 text-mint-hover dark:text-mint" />
+                <span className="hidden sm:inline">Hogar</span>
+              </Link>
+            )}
             <ThemeToggle />
             {isAuthenticated ? (
               <LogoutButton />

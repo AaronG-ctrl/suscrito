@@ -7,6 +7,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed & Added
+- **Aislamiento de Suscrito Negocios y vista previa WhatsApp sin referencias a Hogar (`feat/negocios-only-magic-links`):**
+  - Restringido el botón de cambio **Negocios → Hogar** en `BusinessShell.tsx` para mostrarse únicamente cuando `isAdmin` es verdadero.
+  - Agregada `metadata` propia (título, descripción, Open Graph y Twitter) en `src/app/business/layout.tsx` para **Suscrito Negocios**, evitando que los enlaces directos (`/business`) y enlaces mágicos (`/business/acceso/[token]`) muestren mensajes sobre botellones de agua en la vista previa de WhatsApp.
 - **Tasa Binance USDT en mayoristas, separación de historial de abonos y feed contable (`feat/b2b-usdt-mayoristas-y-feed-contable`):**
   - Agregada la opción `USDT` (Binance) al registrar abonos a mayoristas en `BusinessFinancesTab.tsx`.
   - Separado `Historial de abonos` de los filtros de facturas mediante un selector superior en `BusinessClientDetailView.tsx`.
