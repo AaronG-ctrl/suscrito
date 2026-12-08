@@ -384,6 +384,7 @@ export function BusinessPanelClient({
           itemCosts={itemCosts}
           tasaBcvUsd={rateSnapshot.tasaBcv}
           tasaBcvEur={rateSnapshot.tasaBcvEur}
+          tasaUsdt={rateSnapshot.tasaUsdt}
           rateMode="USD"
         />
       )}
@@ -395,6 +396,7 @@ export function BusinessPanelClient({
           wholesalers={wholesalers}
           purchases={purchases}
           wholesalerPayments={wholesalerPayments}
+          expenses={expenses}
         />
       )}
 

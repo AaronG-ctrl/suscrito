@@ -45,7 +45,8 @@ import {
   type PanelOrderRow,
 } from "./panelShared";
 
-type ClientInvoiceFilter = "TODAS" | "POR_COBRAR" | "PAGADAS" | "ABONOS";
+type ClientInvoiceFilter = "TODAS" | "POR_COBRAR" | "PAGADAS";
+type ClientDetailSection = "FACTURAS" | "ABONOS";
 
 interface BusinessClientDetailViewProps {
   supplier: B2BSupplier;
@@ -81,6 +82,7 @@ export function BusinessClientDetailView({
   onStartGps,
 }: BusinessClientDetailViewProps) {
   const router = useRouter();
+  const [section, setSection] = useState<ClientDetailSection>("FACTURAS");
   const [filter, setFilter] = useState<ClientInvoiceFilter>("TODAS");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
@@ -272,37 +274,63 @@ export function BusinessClientDetailView({
         </div>
       </Card>
 
-      <div
-        role="tablist"
-        aria-label="Filtros de facturas del comercio"
-        className="flex gap-1.5 overflow-x-auto pb-0.5"
-      >
-        {(
-          [
-            { id: "TODAS", label: `Todas (${sortedOrders.length})` },
-            { id: "POR_COBRAR", label: "Por cobrar" },
-            { id: "PAGADAS", label: "Pagadas" },
-            { id: "ABONOS", label: `Abonos (${clientPayments.length})` },
-          ] as Array<{ id: ClientInvoiceFilter; label: string }>
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={filter === tab.id}
-            onClick={() => setFilter(tab.id)}
-            className={`touch-manipulation shrink-0 rounded-full border px-3 py-1 text-xs transition-colors ${
-              filter === tab.id
-                ? "border-mint bg-mint font-bold text-ink"
-                : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
+        <button
+          type="button"
+          onClick={() => setSection("FACTURAS")}
+          className={`h-8 rounded-lg text-xs transition-colors ${
+            section === "FACTURAS"
+              ? "bg-white font-bold text-ocean shadow-sm dark:bg-slate-900 dark:text-slate-100"
+              : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
+          }`}
+        >
+          Facturas ({sortedOrders.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection("ABONOS")}
+          className={`h-8 rounded-lg text-xs transition-colors ${
+            section === "ABONOS"
+              ? "bg-white font-bold text-ocean shadow-sm dark:bg-slate-900 dark:text-slate-100"
+              : "font-medium text-secondary hover:text-ocean dark:text-slate-300 dark:hover:text-white"
+          }`}
+        >
+          Historial de abonos ({clientPayments.length})
+        </button>
       </div>
 
-      {filter === "ABONOS" ? (
+      {section === "FACTURAS" && (
+        <div
+          role="tablist"
+          aria-label="Filtros de facturas del comercio"
+          className="flex gap-1.5 overflow-x-auto pb-0.5"
+        >
+          {(
+            [
+              { id: "TODAS", label: `Todas (${sortedOrders.length})` },
+              { id: "POR_COBRAR", label: "Por cobrar" },
+              { id: "PAGADAS", label: "Pagadas" },
+            ] as Array<{ id: ClientInvoiceFilter; label: string }>
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === tab.id}
+              onClick={() => setFilter(tab.id)}
+              className={`touch-manipulation shrink-0 rounded-full border px-3 py-1 text-xs transition-colors ${
+                filter === tab.id
+                  ? "border-mint bg-mint font-bold text-ink"
+                  : "border-slate-200 bg-white font-medium text-secondary hover:border-slate-300 hover:text-ocean dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {section === "ABONOS" ? (
         clientPayments.length === 0 ? (
           <Card padding="md" className="text-center text-xs text-secondary">
             No hay abonos registrados para {client.business_name}.

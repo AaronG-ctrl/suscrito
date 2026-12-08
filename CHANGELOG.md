@@ -7,6 +7,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ## [Unreleased]
 
 ### Fixed & Added
+- **Tasa Binance USDT en mayoristas, separación de historial de abonos y feed contable (`feat/b2b-usdt-mayoristas-y-feed-contable`):**
+  - Agregada la opción `USDT` (Binance) al registrar abonos a mayoristas en `BusinessFinancesTab.tsx`.
+  - Separado `Historial de abonos` de los filtros de facturas mediante un selector superior en `BusinessClientDetailView.tsx`.
+  - Refinado el feed contable en `BusinessSummaryTab.tsx`: abonos generales (FIFO) agrupados en una sola entrada desplegable, eliminada la duplicación de `Factura pagada`, incluidos gastos operativos y colores consistentes (verde abonos, naranja facturas por cobrar, rojo compras/pagos/gastos).
 - **Historial de abonos, feed de movimientos y enlace de compras a mayoristas (`feat/b2b-abonos-feed-mayoristas`):**
   - Agregada la pestaña `Abonos (N)` en `BusinessClientDetailView.tsx` para ver el historial de abonos dentro de cada comercio.
   - Agregado el feed **Movimientos recientes** en `BusinessSummaryTab.tsx` (filtros `Todos`, `Facturas`, `Abonos`, `Mayoristas`) con facturas agregadas, abonos recibidos, facturas pagadas, compras a mayoristas y pagos a mayoristas.

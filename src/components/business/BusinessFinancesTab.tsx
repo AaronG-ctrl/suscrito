@@ -49,6 +49,7 @@ interface BusinessFinancesTabProps {
   itemCosts: Array<{ order_id: string; line_cost_usd: number }>;
   tasaBcvUsd: number;
   tasaBcvEur: number;
+  tasaUsdt: number;
   rateMode: B2BRateCurrency;
 }
 
@@ -100,6 +101,7 @@ export function BusinessFinancesTab({
   itemCosts,
   tasaBcvUsd,
   tasaBcvEur,
+  tasaUsdt,
   rateMode,
 }: BusinessFinancesTabProps) {
   const router = useRouter();
@@ -133,7 +135,7 @@ export function BusinessFinancesTab({
   const [wpWholesalerId, setWpWholesalerId] = useState("");
   const [wpPurchaseId, setWpPurchaseId] = useState("");
   const [wpAmountUsd, setWpAmountUsd] = useState("");
-  const [wpCurrency, setWpCurrency] = useState<B2BRateCurrency>(rateMode);
+  const [wpRateType, setWpRateType] = useState<"USD" | "EUR" | "USDT">(rateMode);
   const [wpMethod, setWpMethod] = useState<B2BPaymentMethod>("PAGO_MOVIL");
   const [wpRef, setWpRef] = useState("");
   const [wpNotes, setWpNotes] = useState("");
@@ -342,7 +344,7 @@ export function BusinessFinancesTab({
         summary && summary.pendingUsd > 0 ? summary.pendingUsd.toFixed(2) : ""
       );
     }
-    setWpCurrency(rateMode);
+    setWpRateType(rateMode);
     setWpMethod("PAGO_MOVIL");
     setWpRef("");
     setWpNotes("");
@@ -416,7 +418,7 @@ export function BusinessFinancesTab({
       wholesalerId: wpWholesalerId,
       purchaseId: wpPurchaseId || null,
       amountUsd: Number(wpAmountUsd),
-      rateCurrency: wpCurrency,
+      rateType: wpRateType,
       paymentMethod: wpMethod,
       reference: wpRef,
       notes: wpNotes,
@@ -1125,12 +1127,12 @@ export function BusinessFinancesTab({
               placeholder="Monto USD *"
               className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
             />
-            <div className="grid h-10 grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+            <div className="grid h-10 grid-cols-3 rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
-                onClick={() => setWpCurrency("USD")}
-                className={`rounded-lg text-xs ${
-                  wpCurrency === "USD"
+                onClick={() => setWpRateType("USD")}
+                className={`rounded-lg text-[11px] ${
+                  wpRateType === "USD"
                     ? "bg-mint font-bold text-ink"
                     : "text-secondary dark:text-slate-300"
                 }`}
@@ -1139,14 +1141,25 @@ export function BusinessFinancesTab({
               </button>
               <button
                 type="button"
-                onClick={() => setWpCurrency("EUR")}
-                className={`rounded-lg text-xs ${
-                  wpCurrency === "EUR"
+                onClick={() => setWpRateType("EUR")}
+                className={`rounded-lg text-[11px] ${
+                  wpRateType === "EUR"
                     ? "bg-mint font-bold text-ink"
                     : "text-secondary dark:text-slate-300"
                 }`}
               >
                 BCV €
+              </button>
+              <button
+                type="button"
+                onClick={() => setWpRateType("USDT")}
+                className={`rounded-lg text-[11px] ${
+                  wpRateType === "USDT"
+                    ? "bg-mint font-bold text-ink"
+                    : "text-secondary dark:text-slate-300"
+                }`}
+              >
+                USDT
               </button>
             </div>
           </div>
@@ -1157,11 +1170,22 @@ export function BusinessFinancesTab({
               {formatBs(
                 usdToBs(
                   Number(wpAmountUsd || 0),
-                  wpCurrency === "EUR" ? tasaBcvEur : tasaBcvUsd
+                  wpRateType === "EUR"
+                    ? tasaBcvEur
+                    : wpRateType === "USDT"
+                    ? tasaUsdt
+                    : tasaBcvUsd
                 )
               )}
             </strong>{" "}
-            (tasa Bs. {(wpCurrency === "EUR" ? tasaBcvEur : tasaBcvUsd).toFixed(2)})
+            (tasa Bs.{" "}
+            {(wpRateType === "EUR"
+              ? tasaBcvEur
+              : wpRateType === "USDT"
+              ? tasaUsdt
+              : tasaBcvUsd
+            ).toFixed(2)}
+            )
           </p>
 
           <div className="grid grid-cols-2 gap-2">

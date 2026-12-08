@@ -134,6 +134,10 @@
   - Agregada la pestaña `Abonos (N)` dentro de [`BusinessClientDetailView.tsx`](../../src/components/business/panel/BusinessClientDetailView.tsx) para consultar el historial cronológico de abonos de cada comercio.
   - Agregado el feed **Movimientos recientes** en [`BusinessSummaryTab.tsx`](../../src/components/business/panel/BusinessSummaryTab.tsx) (con filtros `Todos`, `Facturas`, `Abonos`, `Mayoristas`) unificando facturas agregadas, abonos recibidos, facturas pagadas, compras a mayoristas y pagos a mayoristas.
   - Habilitado el selector opcional **Enlazar a factura / pedido** en [`BusinessFinancesTab.tsx`](../../src/components/business/BusinessFinancesTab.tsx) al registrar compras a mayoristas, y actualizado el cálculo de **Ganancia mes** en [`src/app/business/panel/page.tsx`](../../src/app/business/panel/page.tsx) para usar costos reales enlazados por factura.
+- **Tasa Binance USDT en mayoristas, separación de historial de abonos y feed contable (`feat/b2b-usdt-mayoristas-y-feed-contable`):**
+  - Agregada la opción de tasa `USDT` (Binance) al registrar abonos a mayoristas en [`BusinessFinancesTab.tsx`](../../src/components/business/BusinessFinancesTab.tsx).
+  - Separado `Historial de abonos` en un selector superior independiente dentro de [`BusinessClientDetailView.tsx`](../../src/components/business/panel/BusinessClientDetailView.tsx).
+  - Refinado el feed de [`BusinessSummaryTab.tsx`](../../src/components/business/panel/BusinessSummaryTab.tsx): eliminada la duplicación de `Factura pagada`, agrupados los abonos generales (FIFO) en una sola entrada desplegable, incluidos los gastos operativos y estandarizados los colores (verde ingresos, naranja por cobrar, rojo egresos).
 
 ---
 
